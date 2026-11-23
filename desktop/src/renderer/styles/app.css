@@ -122,9 +122,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .reader { position: relative; display: flex; gap: 12px; min-height: 0; min-width: 0; padding: 0 2px 2px 0; }
 .pdfs { flex: 1; display: grid; min-height: 0; min-width: 0; }
 /* Chat encaixado: ~28% da área, entre 340 e 460 px (leitura confortável sem roubar os PDFs). */
-.chat { flex: none; width: clamp(340px, 28%, 460px); display: flex; flex-direction: column; min-height: 0; padding: 14px; gap: 10px; position: relative; }
+.chat { flex: none; width: var(--chat-w, clamp(340px, 28%, 460px)); display: flex; flex-direction: column; min-height: 0; padding: 14px; gap: 10px; position: relative; }
 /* Área estreita: o chat vira painel sobreposto (aberto pelo botão "Chat"); os PDFs ficam com a largura toda.
    Fundo quase opaco: sobre as páginas, o texto do chat precisa de contraste. */
+/* Divisor do chat: largura zero entre os PDFs e o chat; a área de pegar cobre o vão de 12 px. */
+.chat-resize { flex: none; width: 0; margin-left: -12px; position: relative; z-index: 5; outline: none; }
+.chat-resize::before { content: ""; position: absolute; left: -2px; width: 16px; top: 0; bottom: 0; cursor: col-resize; }
+.chat-resize::after { content: ""; position: absolute; left: 5px; top: 42%; bottom: 42%; width: 2px; border-radius: 2px; background: rgba(60, 62, 70, .25); transition: background .15s; }
+.chat-resize:hover::after, .chat-resize:focus-visible::after { background: rgba(60, 62, 70, .6); }
 .chat.overlay { position: absolute; top: 0; right: 2px; bottom: 2px; z-index: 10; width: min(420px, calc(100% - 24px));
   background: rgba(250, 250, 252, .97); border-radius: 30px; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, .06), 0 8px 24px -6px rgba(0, 0, 0, .14);
   animation: chat-in .22s var(--ease); }

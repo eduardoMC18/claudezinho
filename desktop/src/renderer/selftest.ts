@@ -1247,6 +1247,7 @@ export async function runSelfTest(): Promise<void> {
     await exercisesScenario(info, check);
     await appearanceScenario(info, check);
     await layoutScenario(info, check);
+    await chatSizeScenario(info, check);
     await canvasScenario(info, check);
   }
 
@@ -1490,5 +1491,113 @@ async function canvasScenario(info: Awaited<ReturnType<EstudoBridge['info']>>, c
     if (!pane('A').querySelector('.drop')) throw new Error('PDF local deixou de ser oferecido');
     pane('A').querySelector<HTMLElement>('[data-action="connect-canvas"]')!.click();
     if (!(await waitFor(() => document.querySelector('[data-section="canvas"]'), 4000))) throw new Error('o atalho não abriu as Configurações');
+  });
+}
+
+// ---------- Largura do chat e PDF 2 recolhível ----------
+
+async function chatSizeScenario(info: Awaited<ReturnType<EstudoBridge['info']>>, check: CheckFn): Promise<void> {
+  const pdfs = info.testPdfs;
+  if (!pdfs) return;
+  const handle = () => document.querySelector<HTMLElement>('[data-resize="chat"]')!;
+  const chatW = () => document.querySelector<HTMLElement>('.chat')!.getBoundingClientRect().width;
+  const stored = () => { try { return localStorage.getItem('estudotron.chatw'); } catch { return null; } };
+  const key = (k: string, shift = false) => handle().dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true }));
+  const dragTo = async (dx: number) => {
+    const r = handle().getBoundingClientRect();
+    const x = r.left + 6, y = r.top + r.height / 2;
+    handle().dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, bubbles: true, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: x + dx, clientY: y, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: x + dx, clientY: y, pointerId: 1 }));
+    await sleep(250);
+  };
+
+  await window.estudo.resize(1440, 900);
+  nav('reader');
+  await waitFor(() => document.querySelector('.reader[data-loaded="1"]'), 8000);
+  await reader().setPath('A', pdfs.texto);
+  await reader().setPath('B', pdfs.outro);
+  await waitFor(() => pane('A').querySelector('.pdf-page[data-rendered="1"]') && pane('B').querySelector('.pdf-page[data-rendered="1"]'), 20000);
+  if (!document.querySelector('.chat')) document.querySelector<HTMLElement>('[data-action="toggle-chat"]')!.click();
+  await waitFor(() => document.querySelector('[data-resize="chat"]'), 4000);
+  try { localStorage.removeItem('estudotron.chatw'); } catch { /* sem armazenamento */ }
+  await sleep(300);
+
+  await check('Chat: teclado (← alarga, → estreita) e a largura fica salva', async () => {
+    const w0 = chatW();
+    for (let i = 0; i < 5; i++) key('ArrowLeft');
+    await sleep(250);
+    const w1 = chatW();
+    if (Math.abs(w1 - (w0 + 100)) > 3) throw new Error(`esperava ~${Math.round(w0 + 100)} px, ficou ${Math.round(w1)}`);
+    key('ArrowRight');
+    await sleep(200);
+    if (Math.abs(chatW() - (w1 - 20)) > 3) throw new Error('→ não estreitou o chat');
+    if (stored() !== String(Math.round(chatW()))) throw new Error('largura não ficou salva: ' + stored());
+    return `${Math.round(w0)} → ${Math.round(w1)} → ${Math.round(chatW())} px`;
+  });
+
+  await check('Chat: arrastar o divisor muda a largura e os PDFs ocupam o resto (com zoom reajustado)', async () => {
+    const w0 = chatW(), a0 = pane('A').getBoundingClientRect().width;
+    await dragTo(-90);
+    const w1 = chatW();
+    if (Math.abs(w1 - (w0 + 90)) > 4) throw new Error(`arrasto de 90 px: ${Math.round(w0)} → ${Math.round(w1)}`);
+    const a1 = pane('A').getBoundingClientRect().width;
+    if (!(a1 < a0 - 20)) throw new Error('os PDFs não cederam espaço');
+    await sleep(400);
+    const rect = document.querySelector('.pdfs')!.getBoundingClientRect(), chat = document.querySelector('.chat')!.getBoundingClientRect();
+    if (rect.right > chat.left + 1) throw new Error('PDFs e chat se sobrepõem');
+    return `chat ${Math.round(w0)} → ${Math.round(w1)} px; PDF 1 ${Math.round(a0)} → ${Math.round(a1)} px`;
+  });
+  await window.estudo.capture('chat-largura-alargado');
+
+  await check('Chat: limites (mín. 300 px; os PDFs nunca ficam menores que o mínimo)', async () => {
+    await dragTo(5000);
+    const min = chatW();
+    if (min < 299 || min > 301) throw new Error('mínimo: ' + Math.round(min));
+    await dragTo(-5000);
+    const max = chatW();
+    const pdfsW = document.querySelector('.pdfs')!.getBoundingClientRect().width;
+    if (max > 761) throw new Error('máximo: ' + Math.round(max));
+    if (pdfsW < 419) throw new Error('PDFs espremidos: ' + Math.round(pdfsW));
+    return `mín ${Math.round(min)} px, máx ${Math.round(max)} px, PDFs ${Math.round(pdfsW)} px`;
+  });
+
+  await check('Chat: duplo clique no divisor restaura a largura padrão', async () => {
+    handle().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await sleep(300);
+    const w = chatW();
+    if (w < 339 || w > 461) throw new Error('largura padrão fora de 340–460: ' + Math.round(w));
+    if (stored() !== null) throw new Error('preferência não foi apagada');
+  });
+
+  await check('PDF 2: botão oculta o painel (o documento continua carregado) e recoloca', async () => {
+    const a0 = pane('A').getBoundingClientRect().width;
+    const nameB = pane('B').querySelector('.pane-title .name')!.textContent;
+    document.querySelector<HTMLElement>('[data-action="toggle-b"]')!.click();
+    if (!(await waitFor(() => !document.querySelector('[data-pane="B"]'), 3000))) throw new Error('o painel B continua na tela');
+    await sleep(400);
+    const a1 = pane('A').getBoundingClientRect().width;
+    if (!(a1 > a0 * 1.6)) throw new Error(`o PDF 1 não ocupou o espaço: ${Math.round(a0)} → ${Math.round(a1)}`);
+    if (document.querySelector('.divider')) throw new Error('divisor dos PDFs continua visível');
+    const slots = await wsSlots();
+    if (slots.B?.name !== 'outro.pdf') throw new Error('o documento do PDF 2 não deveria ser descarregado');
+    if (localStorage.getItem('estudotron.showb') !== '0') throw new Error('preferência não salva');
+    await window.estudo.capture('pdf2-oculto');
+    document.querySelector<HTMLElement>('[data-action="toggle-b"]')!.click();
+    if (!(await waitFor(() => document.querySelector('[data-pane="B"] .pdf-page[data-rendered="1"]'), 15000))) throw new Error('o PDF 2 não voltou');
+    if (pane('B').querySelector('.pane-title .name')!.textContent !== nameB) throw new Error('voltou outro documento');
+    await sleep(300);
+    const a2 = pane('A').getBoundingClientRect().width;
+    if (Math.abs(a2 - a0) > 6) throw new Error('largura do PDF 1 não voltou: ' + Math.round(a2));
+    return `PDF 1: ${Math.round(a0)} → ${Math.round(a1)} → ${Math.round(a2)} px`;
+  });
+
+  await check('PDF 2 oculto: "Carregar PDF 2" traz o painel de volta', async () => {
+    document.querySelector<HTMLElement>('[data-action="toggle-b"]')!.click();
+    await waitFor(() => !document.querySelector('[data-pane="B"]'), 3000);
+    await reader().setPath('B', pdfs.escaneado); // mesmo caminho do seletor/arrastar
+    document.querySelector<HTMLElement>('[data-action="toggle-b"]')!.click(); // mostrar
+    if (!(await waitFor(() => document.querySelector('[data-pane="B"]'), 3000))) throw new Error('painel não voltou');
+    await reader().setPath('B', pdfs.outro);
   });
 }
