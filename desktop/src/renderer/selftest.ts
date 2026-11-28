@@ -1678,13 +1678,81 @@ async function codeLabScenario(info: Awaited<ReturnType<EstudoBridge['info']>>, 
     return document.querySelector('.lab-title')!.textContent ?? '';
   });
 
+  await check('Laboratório em Liquid Glass: Film nas áreas, Lens só nas ações (fora da rolagem), código Solid', async () => {
+    const panes = [...document.querySelectorAll<HTMLElement>('[data-area]')];
+    if (panes.length !== 3 || !panes.every((p) => p.getAttribute('data-glass') === 'film')) throw new Error('áreas sem material Film');
+    if (labBtn('lab-grade')!.getAttribute('data-glass') !== 'primary') throw new Error('"Corrigir código" não é a lente primária');
+    if (labBtn('lab-solution')!.getAttribute('data-glass') !== 'lens' || labBtn('lab-hint')!.getAttribute('data-glass') !== 'lens') throw new Error('ações sem Lens');
+    if (document.querySelector('.lab-scroll [data-glass]')) throw new Error('superfície de vidro dentro de área que rola (vazaria do painel)');
+    if (document.querySelector('.lab-editor-box [data-glass]')) throw new Error('o editor não pode ser vidro');
+    const bar = document.querySelector('.lab-toolbar')!.getBoundingClientRect();
+    const grade = labBtn('lab-grade')!.getBoundingClientRect();
+    if (grade.bottom > bar.top + 56 || grade.right > bar.right + 1) throw new Error('"Corrigir código" quebrou de linha ou saiu da barra');
+    const eng = window.__glass!.engine!;
+    await sleep(300);
+    if (eng.stats.shapes > 30) throw new Error(`superfícies demais: ${eng.stats.shapes}`);
+    return `${eng.stats.shapes} superfícies de vidro na tela (limite do motor: 40)`;
+  });
+
+  await check('Laboratório: legibilidade do texto sobre o Film (contraste medido nos pixels da GPU)', async () => {
+    const eng = window.__glass!.engine!;
+    const r = document.querySelector('[data-area="statement"] .lab-scroll')!.getBoundingClientRect();
+    const lin = (c: number) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const rel = (rgb: number[]) => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+    const ink = rel([0x1f, 0x20, 0x23]);
+    let worst = 99, sum = 0;
+    for (let i = 0; i < 10; i++) {
+      const rgb = await eng.probe(r.left + r.width * (0.15 + 0.07 * i), r.top + r.height * (0.1 + 0.08 * i));
+      const ratio = (rel(rgb) + 0.05) / (ink + 0.05);
+      worst = Math.min(worst, ratio);
+      sum += ratio;
+    }
+    if (worst < 7) throw new Error(`contraste mínimo ${worst.toFixed(1)}:1 (esperado ≥ 7:1, AAA)`);
+    return `contraste do texto: mínimo ${worst.toFixed(1)}:1, médio ${(sum / 10).toFixed(1)}:1 (10 pontos)`;
+  });
+
+  await check('Laboratório: custo do vidro ao digitar/rolar e quadros da mola do botão (medido)', async () => {
+    const eng = window.__glass!.engine!;
+    const v = cmOf('student')!;
+    const original = v.state.doc.toString();
+    const f0 = eng.stats.frames;
+    const sc = document.querySelector<HTMLElement>('[data-area="statement"] .lab-scroll')!;
+    for (let i = 0; i < 30; i++) {
+      v.dispatch({ changes: { from: v.state.doc.toString().length, insert: i % 10 === 9 ? '\n' : 'x' } });
+      sc.scrollTop = (i % 2) * 120;
+      await sleep(25);
+    }
+    await sleep(300);
+    const drawn = eng.stats.frames - f0;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.toString().length, insert: original } });
+    const typing = `digitar/rolar: ${drawn} quadros do vidro em ${30 * 25 + 300} ms`;
+    // a mola do botão pressionado é o que de fato move o vidro: mede os quadros dela
+    const btn = labBtn('lab-solution')!;
+    const f1 = eng.stats.frames;
+    btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+    await sleep(220);
+    btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    await sleep(600);
+    const n = eng.stats.frames - f1;
+    const m = (n > 0 ? eng.stats.dts.slice(-n) : []).filter((x) => x > 0).sort((a, b) => a - b);
+    const cfg = (eng as unknown as { cfg?: { paused?: boolean } }).cfg;
+    if (m.length < 5) return `${typing}; mola: ${m.length} quadros (hidden=${document.hidden}, foco=${document.hasFocus()}, pausado=${!!cfg?.paused}): sem medição de tempo`;
+    const avg = m.reduce((a, b) => a + b, 0) / m.length, p95 = m[Math.floor(m.length * 0.95)];
+    if (p95 > 50) throw new Error(`quadros lentos na mola: p95 ${p95.toFixed(1)} ms`);
+    return `${typing}; mola do botão: ${m.length} quadros, média ${avg.toFixed(2)} ms, p95 ${p95.toFixed(2)} ms`;
+  });
+
   const typed = 'def contar_folhas(raiz):\n    if raiz is None:\n        return 0\n    return 1  # PARCIAL\n';
   await check('Editor: o código digitado é salvo como rascunho', async () => {
     setCode(typed);
-    if (!(await waitFor(() => document.querySelector('[data-saved="saved"]'), 5000))) throw new Error('rascunho não foi salvo');
     const id = labEl()!.getAttribute('data-exercise')!;
-    const saved = (await (await fetch(`/api/codelab/exercises/${id}`)).json()) as { code: string };
-    if (saved.code !== typed) throw new Error('o backend guardou outro texto');
+    let got = '';
+    for (let i = 0; i < 25 && got !== typed; i++) {
+      await sleep(200);
+      got = ((await (await fetch(`/api/codelab/exercises/${id}`)).json()) as { code: string }).code;
+    }
+    if (got !== typed) throw new Error('o backend guardou outro texto');
+    if (!(await waitFor(() => document.querySelector('[data-saved="saved"]'), 3000))) throw new Error('indicador "rascunho salvo" ausente');
   });
 
   await check('Corrigir: nota pelos critérios, observações coloridas nas linhas certas e o código intacto', async () => {

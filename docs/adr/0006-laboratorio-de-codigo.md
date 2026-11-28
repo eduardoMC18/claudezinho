@@ -34,3 +34,12 @@ Data: 28/11/2026 · Status: implementado no Electron e validado contra o Gemini 
 ## Não verificado
 
 Nada foi testado com o Gemini real. A qualidade dos desafios, a precisão das linhas apontadas e a utilidade das dicas dependem do modelo. A detecção por regras pode errar em materiais muito incomuns (por exemplo, pseudocódigo sem sintaxe reconhecível). O tema escuro não existe. A dica ao passar o mouse aparece sobre o texto da linha, não no espaço vazio depois dele, como em outros editores.
+
+## Material Liquid Glass (skill liquid-glass-engineer, 28/11/2026)
+
+- **Film** nas três áreas (enunciado, editor, correção), no cartão de introdução e no seletor de linguagem: desenhados pelo motor WebGL2 atrás do DOM, como os painéis do Leitor. Antes eram painéis DOM opacos que escondiam o vidro e obrigavam a imitar os botões em CSS.
+- **Solid** no código (editores CodeMirror opacos), nos blocos de exemplo, nas observações e nas dicas reveladas.
+- **Lens** só nas ações: "Corrigir código" (primária), "Mostrar código esperado" e "Pedir dica"; "Limpar marcações" é Film.
+- **Regra do motor:** cada superfície é desenhada pelo retângulo do elemento, **sem recorte pela rolagem do painel**. Por isso nenhum vidro fica dentro de área que rola (`.lab-scroll`); a dica fica num rodapé fixo. O autoteste verifica isso.
+- **Medido no `--selftest` (Electron 45 / Chromium 156, janela 1440×900 visível, GPU desta máquina, qualidade automática alta):** 11 superfícies de vidro na tela (limite 40); contraste do texto sobre o Film lido dos pixels da GPU em 10 pontos com mínimo de 15,6:1 e média de 16,0:1 (AAA ≥ 7:1); mola do botão em 45 quadros, com média de 16,67 ms e p95 de 16,8–16,9 ms; ao digitar e rolar, cerca de 38 quadros/s, que vêm da animação lenta do fundo com a janela em foco e não da digitação (o editor e a rolagem não movem superfícies de vidro).
+- O teste de quadros agora conta pelo contador `frames` do motor: a lista `dts` guarda só os últimos 1200 tempos, e depois de um autoteste longo `slice(início)` voltava vazio.

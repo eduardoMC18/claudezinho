@@ -4,8 +4,7 @@
 
 .lab-head { gap: 10px; }
 .lab-lang { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
-.lab-lang select { height: 34px; border-radius: 17px; border: 0; padding: 0 12px; background: rgba(255, 255, 255, .85);
-  box-shadow: inset 0 0 0 1px var(--line); font: inherit; color: var(--ink); }
+
 
 .screen.codelab { position: relative; }
 .screen.codelab.lab {
@@ -27,11 +26,18 @@
   .screen.codelab.lab:has(.lab-warn) { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "warn warn" "st ed" "fb ed"; }
 }
 
-.lab-pane { min-height: 0; min-width: 0; background: rgba(255, 255, 255, .9); border-radius: 18px;
-  box-shadow: inset 0 0 0 1px var(--line); }
-.lab-statement { grid-area: st; overflow: auto; padding: 14px 16px; scrollbar-width: thin; }
-.lab-feedback { grid-area: fb; overflow: auto; padding: 14px 16px; scrollbar-width: thin; }
-.lab-code { grid-area: ed; display: flex; flex-direction: column; overflow: hidden; background: #f6f6f8; }
+/* Material: as três áreas são Film (desenhadas pelo motor WebGL atrás do DOM; o elemento fica transparente).
+   O código é Solid (editor opaco). Lens só em ações, e sempre FORA das áreas que rolam: o motor desenha cada
+   superfície pelo retângulo do elemento, sem recortar pela rolagem do painel. */
+.lab-pane { min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.lab-statement { grid-area: st; }
+.lab-feedback { grid-area: fb; }
+.lab-code { grid-area: ed; }
+.lab-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px 14px; scrollbar-width: thin;
+  scrollbar-color: rgba(60, 62, 70, .3) transparent; }
+.lab-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px 12px; border-top: 1px solid rgba(0, 0, 0, .05); }
+.lab-select { height: 34px; display: flex; align-items: center; padding: 0 4px 0 12px; }
+.lab-select select { border: 0; background: transparent; font: inherit; color: var(--ink); height: 100%; padding-right: 6px; outline-offset: 6px; }
 
 .lab-title { margin: 0 0 8px; font-size: 17px; letter-spacing: -.2px; line-height: 1.3; }
 .lab-pane h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; color: var(--ink-3); }
@@ -59,17 +65,23 @@
 .lab-st.met { color: var(--success); background: rgba(20, 128, 74, .1); }
 .lab-st.partial { color: var(--warning); background: rgba(138, 90, 0, .1); }
 .lab-st.unmet { color: var(--danger); background: rgba(176, 45, 20, .1); }
-.lab-hints { margin-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.lab-hints { margin-top: 14px; display: grid; gap: 8px; }
+.lab-hints:empty { display: none; }
 .lab-hint { background: rgba(31, 95, 139, .06); border-radius: 12px; padding: 8px 10px; font-size: 13px; width: 100%; box-sizing: border-box; }
 .lab-hint b { font-size: 12px; color: #1f5f8b; }
 .lab-hint p { margin: 2px 0 0; line-height: 1.45; }
 
-.lab-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex-wrap: wrap; }
+.lab-toolbar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; flex-wrap: nowrap; min-width: 0; }
+.lab-toolbar .btn { white-space: nowrap; flex: none; }
+/* a ação principal nunca quebra de linha: em área estreita o indicador de rascunho sai primeiro */
+.lab-code { container-type: inline-size; }
+@container (max-width: 640px) { .lab-saved { display: none; } }
+@container (max-width: 520px) { .lab-file { display: none; } }
 .lab-file { font-size: 12px; font-weight: 700; color: var(--ink-2); padding: 3px 10px; border-radius: 999px; background: rgba(60, 62, 70, .08); }
 .lab-saved { font-size: 12px; color: var(--ink-3); min-width: 90px; }
 .lab-spacer { flex: 1; }
-.lab-code > .msg { margin: 0 10px 6px; }
-.lab-editors { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 0 8px 8px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.lab-code > .msg { margin: 0 14px 8px; }
+.lab-editors { flex: 1; min-height: 0; display: grid; gap: 10px; padding: 0 12px 12px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .lab-editors[data-split="horizontal"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .lab-editors[data-split="vertical"] { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
 .lab-editor-box { min-height: 0; min-width: 0; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden;
@@ -136,22 +148,14 @@
 .lab-solution-notes { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 4px; }
 .linklike { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
 
-/* botões sobre as áreas opacas do laboratório (o vidro WebGL fica atrás do DOM): material sólido */
-.lab-pane [data-glass] { background: rgba(255, 255, 255, .95); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); border-radius: 17px; }
-.lab-pane [data-glass]:hover:not(:disabled) { background: #fff; }
-.lab-pane [data-glass="primary"] { background: #2a2b2f; color: #fff; box-shadow: none; }
-.lab-pane [data-glass="primary"]:hover:not(:disabled) { background: #3a3b40; }
-.lab-pane [data-glass]:disabled { opacity: .55; }
-
 /* sem exercício */
-.lab-intro { max-width: 640px; width: 100%; background: rgba(255, 255, 255, .92); border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line);
-  padding: 18px 20px; display: grid; gap: 10px; justify-items: start; }
+.lab-intro { max-width: 640px; width: 100%; padding: 20px 22px; display: grid; gap: 10px; justify-items: start; }
 .lab-intro h2 { margin: 0; font-size: 16px; }
 .lab-intro .hint { margin: 0; }
 .lab-profile { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; align-items: baseline; width: 100%; }
 .lab-profile dt { color: var(--ink-3); font-size: 12px; }
 .lab-profile dd { margin: 0; display: flex; flex-wrap: wrap; gap: 5px; }
-.lab-intro [data-glass], .lab-history [data-glass] { background: #2a2b2f; color: #fff; box-shadow: none; }
+
 
 /* histórico */
 .lab-history { position: absolute; top: 0; right: 2px; z-index: 12; width: min(440px, calc(100% - 24px)); max-height: 100%;

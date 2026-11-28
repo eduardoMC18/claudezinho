@@ -3,6 +3,7 @@ import { codelab, type ExRef, type LabExercise, type LabGrade, type LabHistoryIt
 import { CodeEditor, SEVERITY_LABEL, type CodeEditorHandle, type LineNote } from '../codelab/CodeEditor';
 import { StatusPanel } from '../exercises/parts';
 import { GlassButton } from '../ui/GlassButton';
+import { GlassPanel } from '../ui/GlassPanel';
 
 interface Props {
   onOpenReader(): void;
@@ -185,9 +186,11 @@ export function CodeLab({ onOpenReader, onOpenSettings, onOpenReference }: Props
       {available && langs.length > 1 && (
         <label className="lab-lang">
           <span>Linguagem</span>
+          <GlassPanel className="lab-select" radius={17} bevel={12}>
           <select value={language} onChange={(e) => setLanguage(e.target.value)} data-field="lab-language" aria-label="Linguagem do próximo exercício">
             {langs.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
+          </GlassPanel>
         </label>
       )}
       <GlassButton className="btn" variant="lens" radius={21} bevel={18} data-action="lab-history" aria-pressed={historyOpen}
@@ -234,7 +237,7 @@ export function CodeLab({ onOpenReader, onOpenSettings, onOpenReference }: Props
             <StatusPanel kind="loading" title="Criando seu desafio…" detail={`A IA está lendo ${status.documents.map((d) => d.name).join(' e ')}.`} />
           )}
           {status && available && busy !== 'generate' && status.profile && (
-            <div className="lab-intro" data-panel="lab-profile">
+            <GlassPanel className="lab-intro" radius={28} bevel={18} data-panel="lab-profile">
               <h2>Conteúdo de programação identificado</h2>
               <p className="hint">Os desafios saem dos PDFs abertos no Leitor. Você escreve o código, pede a correção e só vê a solução se quiser.</p>
               <dl className="lab-profile">
@@ -246,7 +249,7 @@ export function CodeLab({ onOpenReader, onOpenSettings, onOpenReference }: Props
               </dl>
               {error && <div className="msg error" role="alert">{error}{needsSettings(error) && <> <button className="linklike" onClick={onOpenSettings}>Abrir Configurações</button></>}</div>}
               <GlassButton variant="primary" radius={21} bevel={18} data-action="lab-generate-intro" onClick={() => void generate()}>Gerar exercício</GlassButton>
-            </div>
+            </GlassPanel>
           )}
         </div>
       </>
@@ -265,7 +268,8 @@ export function CodeLab({ onOpenReader, onOpenSettings, onOpenReference }: Props
           <div className="msg info lab-warn" role="status" data-banner="lab-unavailable">{status.message} Você ainda pode terminar e corrigir este exercício.</div>
         )}
         {/* Área 1 — enunciado */}
-        <section className="lab-pane lab-statement" aria-label="Enunciado" data-area="statement">
+        <GlassPanel as="section" className="lab-pane lab-statement" radius={26} bevel={18} aria-label="Enunciado" data-area="statement">
+          <div className="lab-scroll">
           <h2 className="lab-title">{ex.title}</h2>
           <div className="lab-tags">
             <span className="lab-chip strong" data-tag="language">{ex.language_label}</span>
@@ -302,16 +306,19 @@ export function CodeLab({ onOpenReader, onOpenSettings, onOpenReference }: Props
           <Refs refs={ex.references} onOpen={onOpenReference} />
           <div className="lab-hints" data-panel="lab-hints">
             {ex.hints.map((h, i) => <div key={i} className="lab-hint" data-hint={i + 1}><b>Dica {i + 1}</b><p>{h}</p></div>)}
-            {ex.hints.length < ex.hints_total && (
+          </div>
+          </div>
+          <div className="lab-foot">
+            {ex.hints.length < ex.hints_total ? (
               <GlassButton className="sm" variant="lens" radius={17} bevel={14} data-action="lab-hint" disabled={busy !== null} onClick={() => void runHint()}>
                 {ex.hints.length === 0 ? 'Pedir uma dica' : 'Próxima dica'} ({ex.hints.length + 1}/{ex.hints_total})
               </GlassButton>
-            )}
+            ) : <span className="hint">Todas as dicas foram mostradas.</span>}
           </div>
-        </section>
+        </GlassPanel>
 
         {/* Área 2 — editor do aluno (e código esperado ao lado) */}
-        <section className="lab-pane lab-code" aria-label="Editor de código" data-area="editor">
+        <GlassPanel as="section" className="lab-pane lab-code" radius={26} bevel={18} aria-label="Editor de código" data-area="editor">
           <div className="lab-toolbar">
             <span className="lab-file">{ex.language_label}</span>
             <span className="lab-saved" data-saved={saved}>{saved === 'saving' ? 'salvando…' : saved === 'saved' ? 'rascunho salvo' : ''}</span>
@@ -341,10 +348,11 @@ export function CodeLab({ onOpenReader, onOpenSettings, onOpenReference }: Props
               </div>
             )}
           </div>
-        </section>
+        </GlassPanel>
 
         {/* Área 3 — feedback e solução */}
-        <section className="lab-pane lab-feedback" aria-label="Correção" data-area="feedback">
+        <GlassPanel as="section" className="lab-pane lab-feedback" radius={26} bevel={18} aria-label="Correção" data-area="feedback">
+          <div className="lab-scroll">
           {!grade && busy !== 'grade' && (
             <div className="lab-empty">
               <b>Escreva sua solução e clique em “Corrigir código”.</b>
@@ -397,7 +405,8 @@ export function CodeLab({ onOpenReader, onOpenSettings, onOpenReference }: Props
               <p className="hint">Outras implementações podem estar corretas: o que conta são os requisitos.</p>
             </div>
           )}
-        </section>
+          </div>
+        </GlassPanel>
       </div>
     </>
   );
