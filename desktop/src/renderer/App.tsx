@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ExRef } from './api';
 import { useChat } from './chat/useChat';
 import { GlassProvider } from './glass/GlassProvider';
+import { CodeLab } from './screens/CodeLab';
 import { Exercises } from './screens/Exercises';
 import { Reader } from './screens/Reader';
 import type { CiteTarget } from './screens/ChatPanel';
@@ -37,6 +38,9 @@ export function App() {
           {screen === 'reader' && <Reader chat={chat} pending={pending} onPendingDone={() => setPending(null)} onOpenSettings={() => setScreen('settings')} />}
           {screen === 'exercises' && (
             <Exercises onOpenReader={() => setScreen('reader')} onOpenSettings={() => setScreen('settings')} onOpenReference={openReference} />
+          )}
+          {screen === 'codelab' && (
+            <CodeLab onOpenReader={() => setScreen('reader')} onOpenSettings={() => setScreen('settings')} onOpenReference={openReference} />
           )}
           {screen === 'settings' && <Settings />}
         </div>

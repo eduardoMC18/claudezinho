@@ -201,6 +201,13 @@ ipcMain.handle('selftest:canvasControl', async (_e, query: string) => {
   return r.ok;
 });
 
+/** Só no autoteste: move o mouse de verdade (eventos de entrada do Chromium) até (x, y) da página. */
+ipcMain.handle('selftest:mouseMove', async (_e, x: number, y: number) => {
+  if (!SELFTEST || !mainWindow) return false;
+  mainWindow.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) });
+  return true;
+});
+
 /** Só no autoteste: muda o tamanho da área útil da janela (para testar resoluções). */
 ipcMain.handle('selftest:resize', async (_e, w: number, h: number) => {
   if (!SELFTEST || !mainWindow) return null;

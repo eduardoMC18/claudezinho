@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('estudo', {
   capture: (name: string): Promise<string | null> => ipcRenderer.invoke('selftest:capture', name),
   /** Só no autoteste: comando para o Canvas falso. */
   canvasControl: (query: string): Promise<boolean> => ipcRenderer.invoke('selftest:canvasControl', query),
+  /** Só no autoteste: move o mouse de verdade. */
+  mouseMove: (x: number, y: number): Promise<boolean> => ipcRenderer.invoke('selftest:mouseMove', x, y),
   /** Só no autoteste: redimensiona a área útil da janela. */
   resize: (w: number, h: number): Promise<[number, number] | null> => ipcRenderer.invoke('selftest:resize', w, h),
   /** Abre o seletor de arquivos do sistema (somente PDF). Retorna o caminho ou null se cancelado. */

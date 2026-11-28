@@ -6,9 +6,10 @@ import httpx
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import ai_settings, canvas, chat, documents, exercises, health, workspace
+from app.api import ai_settings, canvas, chat, codelab, documents, exercises, health, workspace
 from app.config import default_db_path
 from app.infra.canvas_repo import CanvasRepository
+from app.infra.codelab_repo import CodeLabRepository
 from app.infra.conversations_repo import ConversationRepository
 from app.infra.db import Database
 from app.infra.documents_repo import DocumentRepository
@@ -18,6 +19,7 @@ from app.providers.catalog import Catalog, load_catalog
 from app.providers.registry import ProviderRegistry, default_registry
 from app.services.ai_settings import AiSettingsService
 from app.services.canvas import CanvasService
+from app.services.codelab import CodeLabService
 from app.services.chat import ChatService
 from app.services.chunking import CHUNKER_VERSION
 from app.services.exercises import ExerciseService
@@ -72,6 +74,7 @@ def create_app(
     retriever = Bm25Retriever(repo)
     app.state.chat = ChatService(workspace_service, retriever, conversations, ai, catalog.chat)
     app.state.exercises = ExerciseService(workspace_service, repo, retriever, ai, catalog.chat)
+    app.state.codelab = CodeLabService(workspace_service, repo, CodeLabRepository(db), retriever, ai, catalog.chat)
 
     # Manutenção na abertura: respostas interrompidas, indexações pendentes e mudança de chunking.
     conversations.mark_streaming_as_cancelled()
@@ -88,6 +91,7 @@ def create_app(
     app.include_router(ai_settings.router)
     app.include_router(chat.router)
     app.include_router(exercises.router)
+    app.include_router(codelab.router)
 
     # Visualizador PDF.js (arquivos estáticos públicos, sem dados do usuário).
     app.mount("/viewer", StaticFiles(directory=STATIC_DIR / "viewer", html=True), name="viewer")

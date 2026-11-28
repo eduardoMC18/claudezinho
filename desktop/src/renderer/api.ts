@@ -213,3 +213,90 @@ export const aiSettings = {
       { method: 'POST', json: { model, api_key: apiKey || undefined } },
     ),
 };
+
+// ---- Laboratório de Código ----
+
+export interface LabProfile {
+  is_programming: boolean;
+  reason: string;
+  languages: Array<{ id: string; label: string; score: number }>;
+  frameworks: string[];
+  concepts: string[];
+  code_pages: string[];
+  exercise_pages: string[];
+  difficulty: string;
+  documents: Array<{ slot: SlotId; name: string; is_programming: boolean }>;
+}
+export interface LabStatus {
+  available: boolean;
+  state: 'no_documents' | 'indexing' | 'no_text' | 'not_programming' | 'ready';
+  message: string;
+  documents: Array<{ slot: SlotId; name: string; status: string }>;
+  profile: LabProfile | null;
+}
+export type LabSeverity = 'error' | 'warning' | 'suggestion' | 'correct';
+export interface LabAnnotation { line: number; end_line: number; severity: LabSeverity; title: string; explanation: string; suggestion: string }
+export interface LabItemResult { index: number; text: string; weight?: number; status: 'met' | 'partial' | 'unmet'; comment: string }
+export interface LabGrade {
+  score: number;
+  requirements_pct: number;
+  summary: string;
+  requirements: LabItemResult[];
+  criteria: LabItemResult[];
+  positives: string[];
+  errors: string[];
+  suggestions: string[];
+  explanations: string[];
+  annotations: LabAnnotation[];
+  dropped_annotations: number;
+  references: ExRef[];
+  line_count: number;
+  submission_id: string;
+  code: string;
+  created_at: string;
+  model?: string;
+}
+export interface LabSolution { code: string; explanation: string; decisions: string[]; language: string }
+export interface LabExercise {
+  id: string;
+  created_at: string;
+  subject: string;
+  title: string;
+  description: string;
+  objective: string;
+  language: string;
+  language_label: string;
+  technologies: string[];
+  difficulty: string;
+  kind: string;
+  requirements: string[];
+  constraints: string[];
+  examples: Array<{ input: string; output: string; explanation: string }>;
+  usage_example: string;
+  criteria: Array<{ text: string; weight: number }>;
+  starter_code: string;
+  references: ExRef[];
+  code: string;
+  hints: string[];
+  hints_total: number;
+  solution: LabSolution | null;
+  best_score: number | null;
+  submissions: Array<{ id: string; created_at: string; score: number }>;
+  last_grade: LabGrade | null;
+}
+export interface LabHistoryItem {
+  id: string; created_at: string; updated_at: string; title: string; language: string; difficulty: string; kind: string;
+  subject: string; best_score: number | null; last_score: number | null; submissions: number; solution_shown: boolean;
+}
+
+export const codelab = {
+  status: () => api<LabStatus>('/codelab/status'),
+  generate: (language?: string) => api<LabExercise>('/codelab/exercises', { method: 'POST', json: { language: language ?? null } }),
+  history: () => api<LabHistoryItem[]>('/codelab/exercises'),
+  get: (id: string) => api<LabExercise>(`/codelab/exercises/${encodeURIComponent(id)}`),
+  saveCode: (id: string, code: string) => api<void>(`/codelab/exercises/${encodeURIComponent(id)}/code`, { method: 'PUT', json: { code } }),
+  grade: (id: string, code: string) => api<LabGrade>(`/codelab/exercises/${encodeURIComponent(id)}/grade`, { method: 'POST', json: { code } }),
+  hint: (id: string) => api<{ hints: string[]; hints_total: number }>(`/codelab/exercises/${encodeURIComponent(id)}/hint`, { method: 'POST' }),
+  solution: (id: string) => api<LabSolution>(`/codelab/exercises/${encodeURIComponent(id)}/solution`, { method: 'POST' }),
+  remove: (id: string) => api<void>(`/codelab/exercises/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};

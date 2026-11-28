@@ -1249,6 +1249,7 @@ export async function runSelfTest(): Promise<void> {
     await layoutScenario(info, check);
     await chatSizeScenario(info, check);
     await canvasScenario(info, check);
+    await codeLabScenario(info, check);
   }
 
   window.estudo.reportSelfTest({ ok: results.every((r) => r.ok), checks: results });
@@ -1599,5 +1600,191 @@ async function chatSizeScenario(info: Awaited<ReturnType<EstudoBridge['info']>>,
     document.querySelector<HTMLElement>('[data-action="toggle-b"]')!.click(); // mostrar
     if (!(await waitFor(() => document.querySelector('[data-pane="B"]'), 3000))) throw new Error('painel não voltou');
     await reader().setPath('B', pdfs.outro);
+  });
+}
+
+// ---------- Laboratório de Código (contra o Gemini FALSO) ----------
+
+type CmView = { state: { doc: { toString(): string; lines: number; line(n: number): { from: number } }; selection: { main: { head: number } } };
+  dispatch(spec: unknown): void; coordsAtPos(pos: number): { left: number; top: number; bottom: number } | null; contentDOM: HTMLElement };
+const labEl = () => document.querySelector<HTMLElement>('.screen.codelab');
+const cmOf = (role: string) => (document.querySelector(`[data-editor="${role}"]`) as unknown as { __cm?: CmView } | null)?.__cm ?? null;
+const labBtn = (a: string) => document.querySelector<HTMLButtonElement>(`[data-action="${a}"]`);
+const setCode = (code: string) => {
+  const v = cmOf('student')!;
+  v.dispatch({ changes: { from: 0, to: v.state.doc.toString().length, insert: code } });
+};
+
+async function codeLabScenario(info: Awaited<ReturnType<EstudoBridge['info']>>, check: CheckFn): Promise<void> {
+  const pdfs = info.testPdfs;
+  if (!pdfs?.codigo) {
+    await check('PDF de programação para o Laboratório', async () => { throw new Error('codigo.pdf não foi gerado'); });
+    return;
+  }
+  await window.estudo.resize(1440, 900);
+  try { localStorage.removeItem('estudotron.codelab.last'); } catch { /* */ }
+  const goLab = async () => { nav('codelab'); await waitFor(() => labEl(), 6000); };
+  const loadDocs = async (a: string, b: string | null) => {
+    nav('reader');
+    await waitFor(() => document.querySelector('.reader[data-loaded="1"]'), 8000);
+    await reader().setPath('A', a);
+    if (b) await reader().setPath('B', b); else await reader().clear('B');
+    await waitFor(() => pane('A').querySelector('[data-status="ready"]'), 20000);
+  };
+
+  await check('Laboratório: PDFs sem programação (só teoria) deixam a função indisponível, com explicação', async () => {
+    await loadDocs(pdfs.texto, pdfs.outro);
+    await goLab();
+    if (!(await waitFor(() => labEl()?.getAttribute('data-state') === 'not_programming', 8000))) throw new Error('estado: ' + labEl()?.getAttribute('data-state'));
+    if (!labBtn('lab-generate')?.disabled) throw new Error('"Gerar exercício" deveria estar desabilitado');
+    const txt = labEl()!.textContent ?? '';
+    if (!/programação/.test(txt)) throw new Error('mensagem sem orientação: ' + txt.slice(0, 120));
+    if (!labEl()!.querySelector('[data-action="to-reader"]')) throw new Error('sem atalho para o Leitor');
+    await sleep(600);
+    await window.estudo.capture('lab-0-indisponivel');
+    return txt.slice(0, 120);
+  });
+
+  await check('Laboratório: trocar para um PDF com código reativa a função e mostra linguagens e assuntos', async () => {
+    await loadDocs(pdfs.codigo, pdfs.outro);
+    await goLab();
+    if (!(await waitFor(() => labEl()?.getAttribute('data-state') === 'ready' && document.querySelector('[data-panel="lab-profile"]'), 10000))) throw new Error('não reativou');
+    const prof = document.querySelector('[data-panel="lab-profile"]')!.textContent ?? '';
+    if (!prof.includes('Python') || !prof.includes('SQL')) throw new Error('linguagens: ' + prof.slice(0, 160));
+    if (labBtn('lab-generate')?.disabled) throw new Error('botão continua desabilitado');
+    if (!document.querySelector('[data-field="lab-language"]')) throw new Error('sem seletor de linguagem (há duas)');
+    await window.estudo.capture('lab-0b-perfil');
+  });
+
+  await check('Gerar exercício: enunciado completo, editor CodeMirror com o código inicial e referências', async () => {
+    labBtn('lab-generate')!.click();
+    if (!(await waitFor(() => labEl()?.getAttribute('data-state') === 'exercise' && cmOf('student'), 15000))) throw new Error('exercício não abriu');
+    const st = document.querySelector('[data-area="statement"]')!.textContent ?? '';
+    for (const part of ['Requisitos', 'Critérios de avaliação', 'Material', 'Objetivo']) if (!st.includes(part)) throw new Error('faltou: ' + part);
+    if (document.querySelector('[data-tag="language"]')!.textContent !== 'Python') throw new Error('linguagem errada');
+    const code = cmOf('student')!.state.doc.toString();
+    if (!code.startsWith('def contar_folhas')) throw new Error('código inicial: ' + code.slice(0, 40));
+    if (!document.querySelector('[data-editor="student"] .cm-lineNumbers')) throw new Error('sem numeração de linhas');
+    if (!document.querySelector('[data-editor="student"] .cm-content [class^="ͼ"], [data-editor="student"] .cm-content span[class]')) throw new Error('sem destaque de sintaxe');
+    if (!document.querySelector('.lab-refs [data-ref^="A:"]')) throw new Error('sem referência ao PDF');
+    // estilos do CodeMirror ativos (CSP com nonce): numeração AO LADO do código e indentação preservada
+    const gut = document.querySelector('[data-editor="student"] .cm-gutters')!.getBoundingClientRect();
+    const content = document.querySelector<HTMLElement>('[data-editor="student"] .cm-content')!;
+    if (gut.right > content.getBoundingClientRect().left + 1) throw new Error('numeração não está ao lado do código (estilos do editor bloqueados?)');
+    if (!getComputedStyle(content).whiteSpace.startsWith('pre')) throw new Error('indentação não preservada: ' + getComputedStyle(content).whiteSpace);
+    if (!document.querySelector('style[nonce]')) throw new Error('estilos do editor sem nonce');
+    await sleep(400);
+    await window.estudo.capture('lab-1-exercicio');
+    return document.querySelector('.lab-title')!.textContent ?? '';
+  });
+
+  const typed = 'def contar_folhas(raiz):\n    if raiz is None:\n        return 0\n    return 1  # PARCIAL\n';
+  await check('Editor: o código digitado é salvo como rascunho', async () => {
+    setCode(typed);
+    if (!(await waitFor(() => document.querySelector('[data-saved="saved"]'), 5000))) throw new Error('rascunho não foi salvo');
+    const id = labEl()!.getAttribute('data-exercise')!;
+    const saved = (await (await fetch(`/api/codelab/exercises/${id}`)).json()) as { code: string };
+    if (saved.code !== typed) throw new Error('o backend guardou outro texto');
+  });
+
+  await check('Corrigir: nota pelos critérios, observações coloridas nas linhas certas e o código intacto', async () => {
+    labBtn('lab-grade')!.click();
+    if (!(await waitFor(() => document.querySelector('[data-panel="lab-grade"]'), 15000))) throw new Error('correção não apareceu');
+    const score = document.querySelector('.lab-score-num')!.getAttribute('data-score');
+    if (score !== '5.8') throw new Error('nota: ' + score);
+    const warn = document.querySelector('[data-editor="student"] .cm-lab-warning');
+    const ok = document.querySelector('[data-editor="student"] .cm-lab-correct');
+    if (!warn || !ok) throw new Error('marcações ausentes no editor');
+    if (warn.getAttribute('data-note-line') !== '4') throw new Error('linha da observação: ' + warn.getAttribute('data-note-line'));
+    if (ok.getAttribute('data-note-line') !== '1') throw new Error('linha correta: ' + ok.getAttribute('data-note-line'));
+    if (!document.querySelector('[data-editor="student"] .cm-lab-dot-warning')) throw new Error('sem marcador na margem');
+    if (cmOf('student')!.state.doc.toString() !== typed) throw new Error('o código do aluno foi alterado');
+    if (document.querySelectorAll('.lab-note').length !== 2) throw new Error('observações na lista: ' + document.querySelectorAll('.lab-note').length);
+    return `nota ${score}, ${document.querySelectorAll('[data-editor="student"] .cm-lab-line').length} linhas marcadas`;
+  });
+
+  await check('Passar o mouse sobre a linha marcada mostra a explicação', async () => {
+    const v = cmOf('student')!;
+    const line = document.querySelector<HTMLElement>('[data-editor="student"] .cm-lab-warning')!;
+    const r = line.getBoundingClientRect();
+    const x = r.left + 60, y = r.top + r.height / 2; // sobre o texto da linha (não no espaço vazio depois dele)
+    await window.estudo.mouseMove(x, y);
+    await sleep(60);
+    await window.estudo.mouseMove(x + 2, y);
+    const tip = await waitFor(() => document.querySelector('.cm-lab-tip'), 3000);
+    if (!tip) throw new Error('dica não apareceu');
+    if (!tip.textContent?.includes('Atenção')) throw new Error('dica: ' + tip.textContent);
+    await window.estudo.capture('lab-2-correcao');
+    void v;
+    return tip.textContent?.slice(0, 80);
+  });
+
+  await check('Clicar numa observação leva o cursor à linha; "Limpar marcações" remove tudo sem tocar no código', async () => {
+    document.querySelector<HTMLElement>('.lab-note[data-note="1"]')!.click();
+    await sleep(200);
+    const v = cmOf('student')!;
+    if (v.state.selection.main.head !== v.state.doc.line(1).from) throw new Error('cursor não foi à linha 1');
+    labBtn('lab-clear')!.click();
+    await sleep(200);
+    if (document.querySelector('[data-editor="student"] .cm-lab-line')) throw new Error('marcações continuam');
+    if (v.state.doc.toString() !== typed) throw new Error('código alterado');
+  });
+
+  await check('Dicas progressivas (uma por vez, sem a solução)', async () => {
+    labBtn('lab-hint')!.click();
+    if (!(await waitFor(() => document.querySelector('[data-hint="1"]'), 5000))) throw new Error('dica 1 ausente');
+    if (document.querySelector('[data-hint="2"]')) throw new Error('revelou duas de uma vez');
+    labBtn('lab-hint')!.click();
+    if (!(await waitFor(() => document.querySelector('[data-hint="2"]'), 5000))) throw new Error('dica 2 ausente');
+  });
+
+  await check('Mostrar código esperado: segundo editor (somente leitura) ao lado; o do aluno não muda', async () => {
+    labBtn('lab-solution')!.click();
+    if (!(await waitFor(() => cmOf('solution'), 15000))) throw new Error('editor da solução não abriu');
+    const sol = cmOf('solution')!.state.doc.toString();
+    if (!sol.includes('contar_folhas(raiz.esq)')) throw new Error('solução: ' + sol.slice(0, 60));
+    if (document.querySelector('.lab-editors')!.getAttribute('data-split') !== 'horizontal') throw new Error('não ficou lado a lado');
+    if (document.querySelector('[data-editor="solution"] .cm-content')!.getAttribute('contenteditable') !== 'false') throw new Error('solução editável');
+    if (cmOf('student')!.state.doc.toString() !== typed) throw new Error('o código do aluno foi trocado');
+    await sleep(400);
+    await window.estudo.capture('lab-3-solucao');
+  });
+
+  await check('Janela estreita: os dois editores ficam um embaixo do outro', async () => {
+    await window.estudo.resize(1100, 720);
+    if (!(await waitFor(() => document.querySelector('.lab-editors')?.getAttribute('data-split') === 'vertical', 4000))) throw new Error('split: ' + document.querySelector('.lab-editors')?.getAttribute('data-split'));
+    await sleep(500);
+    await window.estudo.capture('lab-4-estreita');
+    await window.estudo.resize(1440, 900);
+  });
+
+  await check('Erro de sintaxe aparece sublinhado no editor', async () => {
+    setCode('def contar_folhas(raiz:\n    return 0\n');
+    if (!(await waitFor(() => document.querySelector('[data-editor="student"] .cm-lintRange-error'), 4000))) throw new Error('sem marcação de sintaxe');
+    setCode(typed);
+  });
+
+  await check('Histórico: novo exercício e retomada do anterior com código, dicas e solução', async () => {
+    const first = labEl()!.getAttribute('data-exercise')!;
+    await waitFor(() => document.querySelector('[data-saved="saved"]'), 4000);
+    labBtn('lab-generate')!.click();
+    if (!(await waitFor(() => labEl()?.getAttribute('data-exercise') && labEl()!.getAttribute('data-exercise') !== first, 15000))) throw new Error('segundo exercício não abriu');
+    labBtn('lab-history')!.click();
+    if (!(await waitFor(() => document.querySelector(`[data-history="${first}"]`), 5000))) throw new Error('anterior não está no histórico');
+    const rows = document.querySelectorAll('[data-history]').length;
+    document.querySelector<HTMLElement>(`[data-history="${first}"]`)!.click();
+    if (!(await waitFor(() => labEl()?.getAttribute('data-exercise') === first && cmOf('student'), 8000))) throw new Error('não retomou');
+    await sleep(300);
+    if (cmOf('student')!.state.doc.toString() !== typed) throw new Error('código não voltou');
+    if (!document.querySelector('[data-hint="2"]') || !cmOf('solution')) throw new Error('dicas/solução não voltaram');
+    return `${rows} exercícios no histórico`;
+  });
+
+  await check('PDF trocado por um sem programação: aviso, sem gerar novos, mas o exercício aberto continua', async () => {
+    await loadDocs(pdfs.texto, null);
+    await goLab();
+    if (!(await waitFor(() => document.querySelector('[data-banner="lab-unavailable"]'), 8000))) throw new Error('sem aviso');
+    if (!labBtn('lab-generate')?.disabled) throw new Error('"Gerar exercício" deveria ficar desabilitado');
+    if (!cmOf('student')) throw new Error('o exercício aberto sumiu');
   });
 }

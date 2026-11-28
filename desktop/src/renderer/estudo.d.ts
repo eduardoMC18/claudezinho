@@ -17,6 +17,7 @@ interface EstudoBridge {
   /** Só no autoteste com --shots=<pasta>: salva uma captura da janela. Retorna o caminho ou null. */
   capture(name: string): Promise<string | null>;
   canvasControl(query: string): Promise<boolean>;
+  mouseMove(x: number, y: number): Promise<boolean>;
   resize(w: number, h: number): Promise<[number, number] | null>;
   pickPdf(): Promise<string | null>;
   pathForFile(file: File): string;

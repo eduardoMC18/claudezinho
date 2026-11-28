@@ -15,6 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 
 from tests.fake_anthropic import _QuietServer, build_answer
+from tests.fake_codelab import build_lab_answer
 
 
 _TASK = re.compile(r"\[\[TAREFA:(\w+)\]\]")
@@ -152,7 +153,7 @@ class FakeGeminiServer:
                                             "usageMetadata": {"promptTokenCount": 8, "candidatesTokenCount": 2,
                                                               "totalTokenCount": 10}})
 
-                answer = build_exercise_answer(text) or build_answer(text)
+                answer = build_lab_answer(text) or build_exercise_answer(text) or build_answer(text)
                 slow = "LENTO" in text
                 refusal = "RECUSA" in text
                 self.send_response(200)

@@ -150,6 +150,10 @@ Origem: `docs/design-dna/` (GlassCN, Apple Liquid Glass, GlassyUI e a página `g
 
 Cada painel do Leitor tem a biblioteca do Canvas (Disciplinas → Módulos → Materiais) e a opção de PDF local; o PDF escolhido abre direto no PDF.js, é indexado e funciona no chat/exercícios como qualquer outro. Conexão por token pessoal em Configurações (token só no backend/Credential Manager). Detalhes, endpoints e limites em `docs/adr/0005-integracao-canvas-lms.md`. Testes: `backend/tests/test_canvas.py` (Canvas FALSO em `backend/tests/fake_canvas.py`, também usado pelo `--selftest`, 100 checks). Capturas: `docs/screenshots/electron-canvas-*.png`. **Nunca testado contra um Canvas real.**
 
+## Laboratório de Código (28/11/2026)
+
+Nova tela da barra lateral. Analisa o conteúdo dos PDFs do Leitor (`services/code_detection.py`, sem IA) e só libera "Gerar exercício" quando há programação; gera desafios práticos a partir dos trechos dos PDFs (Gemini, JSON validado), tem editor **CodeMirror 6**, correção com nota calculada pelos critérios e observações coloridas nas linhas (erro/atenção/sugestão/correto, com dica ao passar o mouse), dicas progressivas, código esperado num segundo editor e histórico persistente (migração `0004_codelab.sql`). O código do aluno nunca é executado nem alterado. A CSP ganhou um nonce por carregamento para os estilos do editor. Detalhes em `docs/adr/0006-laboratorio-de-codigo.md`; testes em `backend/tests/test_codelab.py` e no `--selftest` (119 checks); capturas em `docs/screenshots/electron-lab-*.png`. **Nunca testado com o Gemini real.**
+
 ## Comandos (PowerShell)
 
 ```powershell

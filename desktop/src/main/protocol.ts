@@ -1,4 +1,5 @@
 import { net, protocol } from 'electron';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { TOKEN_HEADER } from './backend';
@@ -79,7 +80,13 @@ async function serveStatic(rendererDir: string, pathname: string): Promise<Respo
   // impede sair da pasta da interface (../)
   if (file !== rendererDir && !file.startsWith(rendererDir + path.sep)) return new Response('Forbidden', { status: 403 });
   if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return new Response('Not found', { status: 404 });
-  const body = await fs.promises.readFile(file);
+  let body = await fs.promises.readFile(file);
+  if (path.basename(file) === 'index.html') {
+    // Nonce novo a cada carregamento: só os <style> criados pelo próprio app (editor de código) passam pela CSP,
+    // sem liberar estilos inline em geral ('unsafe-inline').
+    const nonce = crypto.randomBytes(18).toString('base64');
+    body = Buffer.from(body.toString('utf8').replaceAll('__STYLE_NONCE__', nonce), 'utf8');
+  }
   return new Response(new Uint8Array(body), {
     headers: { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store' },
   });
