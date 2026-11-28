@@ -31,8 +31,8 @@ from app.providers.base import (
 
 TIMEOUT_MS = 120_000
 # Picos de demanda do Gemini devolvem 503/500 de forma intermitente: tenta de novo com espera crescente
-# (1 s, 2 s, 4 s) antes de desistir. 429 (cota) NÃO é repetido: esperar não resolve.
-RETRY = types.HttpRetryOptions(attempts=4, initial_delay=1.0, max_delay=8.0, exp_base=2.0,
+# (1 s, 2 s) antes de desistir; depois disso o app troca de modelo (services/fallback.py). 429 (cota) NÃO é repetido.
+RETRY = types.HttpRetryOptions(attempts=3, initial_delay=1.0, max_delay=8.0, exp_base=2.0,
                                http_status_codes=[500, 502, 503, 504])
 # Motivos de parada que significam "o filtro de segurança bloqueou a resposta".
 _REFUSAL_REASONS = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "IMAGE_SAFETY"}

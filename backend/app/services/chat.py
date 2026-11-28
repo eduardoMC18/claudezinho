@@ -10,7 +10,7 @@ import logging
 import threading
 import uuid
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.domain.models import DEFAULT_WORKSPACE_ID, STATUS_NO_TEXT, STATUS_PROCESSING, ChatError, Document
 from app.infra.conversations_repo import ConversationRepository, StoredConversation, StoredMessage, now_iso
@@ -24,6 +24,7 @@ from app.providers.base import (
 )
 from app.providers.catalog import ChatTuning
 from app.services.ai_settings import AiSettingsService, ResolvedProvider
+from app.services.fallback import ModelSwitch, stream_with_fallback
 from app.services.citations import CitationRewriter, allowed_citations, to_history_text
 from app.services.context import ContextResult, build_context, estimate_tokens
 from app.services.prompts import SYSTEM_PROMPT, build_user_turn
@@ -176,6 +177,7 @@ class ChatService:
         finished: Finished | None = None
         failure: ProviderError | None = None
         saved = False
+        fallback_from: str | None = None
 
         yield ChatEvent("meta", {
             "conversation_id": conversation.id,
@@ -185,8 +187,14 @@ class ChatService:
             "dropped_chunks": prepared.context.dropped,
         })
         try:
-            for event in resolved.provider.stream(resolved.api_key, prepared.request, cancel):
-                if isinstance(event, TextDelta):
+            for event in stream_with_fallback(resolved, prepared.request, cancel):
+                if isinstance(event, ModelSwitch):  # o escolhido está sobrecarregado: outro modelo responde
+                    resolved = replace(resolved, model=event.model)
+                    assistant.model = event.model.id
+                    fallback_from = fallback_from or event.previous.id
+                    yield ChatEvent("model", {"model": event.model.id, "label": event.model.label,
+                                             "previous": event.previous.label})
+                elif isinstance(event, TextDelta):
                     out = rewriter.feed(event.text)
                     if out:
                         parts.append(out)
@@ -216,7 +224,8 @@ class ChatService:
 
         if not saved:
             cancelled = bool(finished and finished.cancelled) or cancel.is_set()
-            self._finalize(assistant, parts, rewriter, resolved, finished, failure, cancelled=cancelled and failure is None)
+            self._finalize(assistant, parts, rewriter, resolved, finished, failure, cancelled=cancelled and failure is None,
+                           fallback_from=fallback_from)
         if failure is not None:
             yield ChatEvent("error", {"kind": failure.kind, "message": failure.message,
                                       "assistant_message": message_to_dict(assistant)})
@@ -225,7 +234,7 @@ class ChatService:
 
     def _finalize(self, assistant: StoredMessage, parts: list[str], rewriter: CitationRewriter,
                   resolved: ResolvedProvider, finished: Finished | None, failure: ProviderError | None,
-                  cancelled: bool) -> None:
+                  cancelled: bool, fallback_from: str | None = None) -> None:
         assistant.content = "".join(parts)
         assistant.references = [c.to_dict() for c in rewriter.citations]
         if failure is not None:
@@ -241,6 +250,8 @@ class ChatService:
             }
             if finished.truncated:
                 usage["truncated"] = True
+        if fallback_from and failure is None:
+            usage["fallback_from"] = fallback_from
         if rewriter.invalid_count:
             usage["invalid_citations_removed"] = rewriter.invalid_count
         assistant.usage = usage or None

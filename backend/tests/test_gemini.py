@@ -154,8 +154,11 @@ def test_persistent_overload_reports_a_helpful_message(client: TestClient, make_
     load_docs(client, make_topic_pdf)
     name, data = events_of(ask(client, "mitocôndria ERRO529"))[-1]
     assert name == "error" and data["kind"] == "overloaded"
-    assert "503" in data["message"] and "troque o modelo" in data["message"]
-    assert "overloaded" in data["message"].lower()       # mostra o motivo que o Google informou
+    # o app tentou TODOS os modelos do Gemini (troca automática) antes de desistir e diz quais
+    assert "Todos os modelos" in data["message"] and "Gemini 3.5 Flash-Lite" in data["message"]
+    assert "Gemini 3.6 Flash" in data["message"] and "Gemini 4 Hydrogen" in data["message"]
+    models = {r["path"].split("models/")[1].split(":")[0] for r in fake_gemini.requests if ":streamGenerateContent" in r["path"]}
+    assert models == {"gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.8-flash"}
 
 
 def test_gemini_safety_block_is_a_refusal_and_keeps_partial_text(client: TestClient, make_topic_pdf) -> None:

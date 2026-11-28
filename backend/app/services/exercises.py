@@ -16,16 +16,17 @@ import random
 import threading
 import uuid
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from app.domain.models import STATUS_PROCESSING, STATUS_READY, ChatError, Document
 from app.infra.documents_repo import DocumentRepository
 from app.providers.base import CompletionRequest, Finished, ProviderMessage, TextDelta, Usage
-from app.providers.catalog import ChatTuning
+from app.providers.catalog import ChatTuning, ModelInfo
 from app.services import exercise_prompts as prompts
 from app.services.ai_settings import AiSettingsService, ResolvedProvider
 from app.services.citations import Citation, allowed_citations
 from app.services.context import ContextResult, build_context
+from app.services.fallback import ModelSwitch, stream_with_fallback
 from app.services.exercise_schema import (
     ExerciseFormatError,
     GradeDraft,
@@ -246,8 +247,8 @@ class ExerciseService:
             turn = user_turn if not problem else (
                 f"{user_turn}\n\nA resposta anterior foi rejeitada ({problem}). Responda de novo, só com o JSON válido "
                 "no formato pedido.")
-            text, usage, truncated = self._complete(resolved, system, turn)
-            total = _sum_usage(total, _usage_dict(resolved, usage))
+            text, usage, truncated, used = self._complete(resolved, system, turn)
+            total = _sum_usage(total, _usage_dict(replace(resolved, model=used), usage))
             try:
                 if truncated:
                     raise ExerciseFormatError("a resposta foi cortada por limite de tamanho")
@@ -264,19 +265,21 @@ class ExerciseService:
                                                 "Tente de novo em instantes.")
 
     @staticmethod
-    def _complete(resolved: ResolvedProvider, system: str, user_turn: str) -> tuple[str, Usage, bool]:
+    def _complete(resolved: ResolvedProvider, system: str, user_turn: str) -> tuple[str, Usage, bool, ModelInfo]:
         request = CompletionRequest(
             model=resolved.model.id, system=system, messages=[ProviderMessage("user", user_turn)],
             max_tokens=resolved.model.max_output_tokens, effort=resolved.model.effort,
             refusal_fallback=resolved.model.refusal_fallback, json_mode=True)
         parts: list[str] = []
-        usage, truncated = Usage(), False
-        for event in resolved.provider.stream(resolved.api_key, request, threading.Event()):
-            if isinstance(event, TextDelta):
+        usage, truncated, used = Usage(), False, resolved.model
+        for event in stream_with_fallback(resolved, request, threading.Event()):
+            if isinstance(event, ModelSwitch):  # modelo sobrecarregado: outro do mesmo provedor responde
+                used = event.model
+            elif isinstance(event, TextDelta):
                 parts.append(event.text)
             elif isinstance(event, Finished):
                 usage, truncated = event.usage, event.truncated
-        return "".join(parts), usage, truncated
+        return "".join(parts), usage, truncated, used
 
     # ----- memória -----
 

@@ -182,7 +182,7 @@ export function Reader({ chat, pending, onPendingDone, onOpenSettings }: { chat:
   };
 
   // ---- largura do chat (divisor entre os PDFs e o chat) ----
-  const maxChat = () => Math.max(CHAT_MIN, Math.min(CHAT_MAX, (readerRef.current?.getBoundingClientRect().width ?? 1200) - PDF_MIN - 12));
+  const maxChat = () => Math.max(CHAT_MIN, Math.min(CHAT_MAX, (readerRef.current?.getBoundingClientRect().width ?? 1200) - PDF_MIN - 16));
   const clampChat = (w: number) => Math.round(Math.min(maxChat(), Math.max(CHAT_MIN, w)));
   const chatWRef = useRef<number | null>(chatW); // último valor pedido (vários eventos podem chegar antes do próximo render)
   const applyChat = (w: number | null) => { chatWRef.current = w; setChatW(w); };

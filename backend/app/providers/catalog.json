@@ -52,6 +52,7 @@
       "display_name": "Gemini (Google)",
       "key_hint": "AIza…",
       "default_model": "gemini-3.5-flash-lite",
+      "overload_fallback": ["gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
       "models": [
         {
           "id": "gemini-3.5-flash-lite",

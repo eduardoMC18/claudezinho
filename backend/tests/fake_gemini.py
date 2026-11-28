@@ -142,6 +142,8 @@ class FakeGeminiServer:
                     outer.attempts[text] = outer.attempts.get(text, 0) + 1
                     if outer.attempts[text] <= 2:
                         return self._error(503, "UNAVAILABLE", "This model is currently experiencing high demand.")
+                if "SOBRECARGA" in text and "gemini-3.5-flash-lite" in self.path:
+                    return self._error(503, "UNAVAILABLE", "This model is currently experiencing high demand.")
                 if "ERRO529" in text:
                     return self._error(503, "UNAVAILABLE", "The model is overloaded. Please try again later.")
 

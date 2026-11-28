@@ -39,6 +39,11 @@ function Footer({ m, providerName }: { m: ChatMsg; providerName: string }) {
       {parts.length > 0 && <span>{parts.join(' · ')}</span>}
       {m.status === 'cancelled' && <span className="flag warn">interrompida</span>}
       {m.usage?.truncated && <span className="flag warn">resposta cortada pelo limite do modelo</span>}
+      {m.usage?.fallback_from && (
+        <span className="flag" data-flag="fallback" title="O modelo escolhido em Configurações estava sobrecarregado no Google; outro modelo do Gemini respondeu automaticamente.">
+          {m.usage.fallback_from} estava sobrecarregado: respondido por outro modelo
+        </span>
+      )}
       {!!m.usage?.invalid_citations_removed && (
         <span className="flag warn" title="A IA citou uma página que não estava nos trechos enviados; a citação foi removida.">
           {m.usage.invalid_citations_removed} citação(ões) inexistente(s) removida(s)

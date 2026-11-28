@@ -15,6 +15,8 @@ export interface Usage {
   cost_usd?: number | null;
   truncated?: boolean;
   invalid_citations_removed?: number;
+  /** o modelo escolhido estava sobrecarregado e outro respondeu */
+  fallback_from?: string;
 }
 
 export interface ChatMsg {

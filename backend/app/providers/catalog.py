@@ -39,6 +39,8 @@ class ProviderInfo:
     key_hint: str
     default_model: str
     models: tuple[ModelInfo, ...]
+    # modelos tentados, na ordem, quando o escolhido está sobrecarregado (503)
+    overload_fallback: tuple[str, ...] = ()
 
     def model(self, model_id: str) -> ModelInfo | None:
         return next((m for m in self.models if m.id == model_id), None)
@@ -90,6 +92,7 @@ def parse_catalog(raw: dict) -> Catalog:
             key_hint=p.get("key_hint", ""),
             default_model=default_model,
             models=models,
+            overload_fallback=tuple(m for m in p.get("overload_fallback", []) if m in {x.id for x in models}),
         ))
     return Catalog(
         default_provider=raw.get("default_provider", providers[0].id),
