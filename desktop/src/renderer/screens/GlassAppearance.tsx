@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { THICKNESS_MAX, THICKNESS_MIN, usePreferences, type GlassMode, type GlassQuality } from '../glass/preferences';
+import { ACCENTS, THICKNESS_MAX, THICKNESS_MIN, resolvedTheme, usePreferences, type GlassMode, type GlassQuality, type ThemePref } from '../glass/preferences';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassPanel } from '../ui/GlassPanel';
 
@@ -45,11 +45,28 @@ export function GlassAppearance() {
   const thicknessText = prefs.thickness.toFixed(2).replace('.', ',') + '×';
 
   return (
-    <GlassPanel className="prov appearance" radius={28} bevel={18} data-section="appearance" aria-label="Aparência do vidro">
+    <GlassPanel className="prov appearance" radius={28} bevel={18} data-section="appearance" aria-label="Aparência">
       <div className="prov-head">
-        <h2>Aparência do vidro</h2>
+        <h2>Aparência</h2>
         <GlassButton className="sm" variant="film" radius={17} bevel={12} data-action="reset-glass" onClick={reset}>Restaurar padrões</GlassButton>
       </div>
+
+      <Row title="Tema" hint={`Claro, escuro ou o mesmo do Windows. Em uso: ${resolvedTheme(prefs) === 'dark' ? 'escuro' : 'claro'}.`}>
+        <Segmented<ThemePref> name="theme" label="Tema" value={prefs.theme} onChange={(theme) => setPrefs({ theme })}
+          options={[{ value: 'system', label: 'Sistema' }, { value: 'light', label: 'Claro' }, { value: 'dark', label: 'Escuro' }]} />
+      </Row>
+
+      <Row title="Cor secundária" hint="Destaques: item ativo, seleção, foco, progresso e chips. Vale nos dois temas.">
+        <div className="swatches" role="radiogroup" aria-label="Cor secundária" data-pref="accent">
+          {ACCENTS.map((a) => (
+            <button key={a.id} type="button" role="radio" aria-checked={prefs.accent === a.id} data-value={a.id} title={a.label}
+              className="swatch" onClick={() => setPrefs({ accent: a.id })}>
+              <span className="dot" style={{ background: resolvedTheme(prefs) === 'dark' ? a.dark : a.light }} aria-hidden="true" />
+              <span>{a.label}</span>
+            </button>
+          ))}
+        </div>
+      </Row>
 
       <Row title="Modo" hint="Transparente deixa o fundo aparecer; Tingido acrescenta um véu claro e favorece a leitura.">
         <Segmented<GlassMode> name="mode" label="Modo do vidro" value={prefs.mode} onChange={(mode) => setPrefs({ mode })}

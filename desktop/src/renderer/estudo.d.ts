@@ -19,6 +19,7 @@ interface EstudoBridge {
   canvasControl(query: string): Promise<boolean>;
   mouseMove(x: number, y: number): Promise<boolean>;
   resize(w: number, h: number): Promise<[number, number] | null>;
+  setTheme(theme: string): Promise<boolean>;
   pickPdf(): Promise<string | null>;
   pathForFile(file: File): string;
 }

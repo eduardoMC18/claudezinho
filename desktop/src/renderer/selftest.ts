@@ -1250,6 +1250,7 @@ export async function runSelfTest(): Promise<void> {
     await chatSizeScenario(info, check);
     await canvasScenario(info, check);
     await codeLabScenario(info, check);
+    await themeScenario(info, check);
   }
 
   window.estudo.reportSelfTest({ ok: results.every((r) => r.ok), checks: results });
@@ -1854,5 +1855,138 @@ async function codeLabScenario(info: Awaited<ReturnType<EstudoBridge['info']>>, 
     if (!(await waitFor(() => document.querySelector('[data-banner="lab-unavailable"]'), 8000))) throw new Error('sem aviso');
     if (!labBtn('lab-generate')?.disabled) throw new Error('"Gerar exercício" deveria ficar desabilitado');
     if (!cmOf('student')) throw new Error('o exercício aberto sumiu');
+  });
+}
+
+// ---------- Tema escuro e cor secundária ----------
+
+const tokenOf = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const hexRgb = (h: string): number[] => {
+  const s = h.replace('#', '');
+  const f = s.length === 3 ? s.split('').map((c) => c + c).join('') : s;
+  return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
+};
+const relLum = (rgb: number[]) => {
+  const lin = (c: number) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+};
+const contrast = (a: number[], b: number[]) => { const x = relLum(a), y = relLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const apPick = (name: string, value: string) => document.querySelector<HTMLElement>(`[data-pref="${name}"] [data-value="${value}"]`)!.click();
+
+/** Contraste de cada cor de texto contra as superfícies onde ela aparece (tokens do tema atual). */
+function tokenContrasts(): { worst: number; report: string[] } {
+  const surfaces = ['--page', '--solid', '--solid-3', '--code-bg'];
+  const texts: Array<[string, number]> = [['--ink', 7], ['--ink-2', 4.5], ['--ink-3', 4.5], ['--accent-text', 4.5], ['--danger', 4.5],
+    ['--success', 4.5], ['--warning', 4.5], ['--code-keyword', 4.5], ['--code-string', 4.5], ['--code-comment', 4.5], ['--code-function', 4.5]];
+  const report: string[] = [];
+  let worst = 99;
+  for (const [t, min] of texts) {
+    for (const s of surfaces) {
+      const c = contrast(hexRgb(tokenOf(t)), hexRgb(tokenOf(s)));
+      worst = Math.min(worst, c / min);
+      if (c < min) report.push(`${t} sobre ${s}: ${c.toFixed(2)}:1 (< ${min})`);
+    }
+  }
+  return { worst, report };
+}
+
+async function themeScenario(info: Awaited<ReturnType<EstudoBridge['info']>>, check: CheckFn): Promise<void> {
+  await window.estudo.resize(1440, 900);
+  const pdfs = info.testPdfs;
+  nav('settings');
+  await waitFor(() => document.querySelector('[data-pref="theme"]'), 6000);
+
+  await check('Tema claro: contraste dos textos sobre as superfícies (tokens)', async () => {
+    apPick('theme', 'light');
+    apPick('accent', 'violet');
+    await sleep(200);
+    const { worst, report } = tokenContrasts();
+    if (report.length) throw new Error(report.join('; '));
+    return `menor folga ${worst.toFixed(2)}× o mínimo exigido`;
+  });
+
+  await check('Tema escuro: atributo, fundo da GPU escuro e limpo, vidro mais claro que o fundo', async () => {
+    apPick('theme', 'dark');
+    if (!(await waitFor(() => document.documentElement.dataset.lgTheme === 'dark', 2000))) throw new Error('data-lg-theme não mudou');
+    await sleep(400);
+    const eng = window.__glass!.engine!;
+    const W = innerWidth, H = innerHeight;
+    let sum = 0, mn = 255, mx = 0;
+    for (let i = 0; i < 24; i++) {
+      const rgb = await eng.probe(W * (0.97 - 0.01 * (i % 3)), H * (0.1 + 0.035 * i));
+      const l = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+      sum += l; mn = Math.min(mn, l); mx = Math.max(mx, l);
+    }
+    const mean = sum / 24;
+    if (mean > 45) throw new Error(`fundo claro demais no escuro: média ${mean.toFixed(1)}`);
+    if (mx - mn > 16) throw new Error(`fundo com variação forte (linhas/faixas?): ${mn.toFixed(0)}–${mx.toFixed(0)}`);
+    const sb = document.querySelector('.sidebar')!.getBoundingClientRect();
+    const film = await eng.probe(sb.left + sb.width / 2, sb.top + sb.height * 0.6);
+    const fl = 0.299 * film[0] + 0.587 * film[1] + 0.114 * film[2];
+    if (!(fl > mean + 2 && fl < 90)) throw new Error(`película da barra lateral: ${fl.toFixed(1)} (fundo ${mean.toFixed(1)})`);
+    const bg = getComputedStyle(document.body).backgroundColor;
+    return `fundo ${mean.toFixed(1)} (variação ${(mx - mn).toFixed(1)}), película ${fl.toFixed(1)}, body ${bg}`;
+  });
+
+  await check('Tema escuro: contraste dos textos sobre as superfícies (tokens)', async () => {
+    const { worst, report } = tokenContrasts();
+    if (report.length) throw new Error(report.join('; '));
+    return `menor folga ${worst.toFixed(2)}× o mínimo exigido`;
+  });
+
+  await check('Tema escuro: texto sobre o vidro (pixels da GPU) com contraste ≥ 7:1', async () => {
+    const eng = window.__glass!.engine!;
+    const r = document.querySelector('[data-section="appearance"]')!.getBoundingClientRect();
+    const ink = hexRgb(tokenOf('--ink'));
+    let worst = 99;
+    for (let i = 0; i < 10; i++) worst = Math.min(worst, contrast(ink, await eng.probe(r.left + r.width * (0.1 + 0.08 * i), r.top + r.height * (0.15 + 0.07 * i))));
+    if (worst < 7) throw new Error(`contraste mínimo ${worst.toFixed(1)}:1`);
+    return `mínimo ${worst.toFixed(1)}:1`;
+  });
+
+  await check('Cor secundária: troca nos dois temas, aparece no item ativo e fica salva', async () => {
+    apPick('accent', 'magenta');
+    await sleep(150);
+    if (tokenOf('--accent').toLowerCase() !== '#f07cb8') throw new Error('acento no escuro: ' + tokenOf('--accent'));
+    const icon = getComputedStyle(document.querySelector('.sidebar .nav[aria-current="page"] .icon')!).color;
+    if (icon !== 'rgb(240, 124, 184)') throw new Error('item ativo não usa a cor secundária: ' + icon);
+    apPick('theme', 'light');
+    await sleep(150);
+    if (tokenOf('--accent').toLowerCase() !== '#b8327a') throw new Error('acento no claro: ' + tokenOf('--accent'));
+    const saved = JSON.parse(localStorage.getItem('estudotron.glass') ?? '{}') as { theme?: string; accent?: string };
+    if (saved.theme !== 'light' || saved.accent !== 'magenta') throw new Error('preferências não salvas: ' + JSON.stringify(saved));
+    await window.estudo.capture('tema-claro-magenta-configuracoes');
+    apPick('accent', 'violet');
+  });
+
+  await check('Tema "Sistema" segue o Windows', async () => {
+    apPick('theme', 'system');
+    await sleep(150);
+    const sys = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    if (document.documentElement.dataset.lgTheme !== sys) throw new Error(`esperava ${sys}, está ${document.documentElement.dataset.lgTheme}`);
+    return `sistema: ${sys}`;
+  });
+
+  await check('Tema escuro em todas as telas (capturas): Leitor, Chat, Canvas, Exercícios, Laboratório, Configurações', async () => {
+    apPick('theme', 'dark');
+    await sleep(300);
+    await window.estudo.capture('tema-escuro-configuracoes');
+    nav('reader');
+    await waitFor(() => document.querySelector('.reader[data-loaded="1"]'), 8000);
+    if (pdfs?.texto) await reader().setPath('A', pdfs.texto);
+    if (pdfs?.codigo) await reader().setPath('B', pdfs.codigo);
+    await waitFor(() => pane('A').querySelector('.pdf-page[data-rendered="1"]'), 15000);
+    if (!document.querySelector('.chat')) document.querySelector<HTMLElement>('[data-action="toggle-chat"]')?.click();
+    await sleep(800);
+    await window.estudo.capture('tema-escuro-leitor');
+    nav('exercises');
+    await sleep(800);
+    await window.estudo.capture('tema-escuro-exercicios');
+    nav('codelab');
+    await waitFor(() => document.querySelector('.screen.codelab'), 6000);
+    await sleep(1200);
+    await window.estudo.capture('tema-escuro-laboratorio');
+    const ed = document.querySelector('[data-editor="student"] .cm-editor');
+    if (ed && getComputedStyle(ed).backgroundColor === 'rgb(251, 251, 252)') throw new Error('editor continua claro no escuro');
   });
 }

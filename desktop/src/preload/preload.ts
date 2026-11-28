@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('estudo', {
   mouseMove: (x: number, y: number): Promise<boolean> => ipcRenderer.invoke('selftest:mouseMove', x, y),
   /** Só no autoteste: redimensiona a área útil da janela. */
   resize: (w: number, h: number): Promise<[number, number] | null> => ipcRenderer.invoke('selftest:resize', w, h),
+  /** Tema da interface (a barra de título nativa acompanha). */
+  setTheme: (theme: string): Promise<boolean> => ipcRenderer.invoke('app:setTheme', theme),
   /** Abre o seletor de arquivos do sistema (somente PDF). Retorna o caminho ou null se cancelado. */
   pickPdf: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickPdf'),
   /** Caminho no disco de um arquivo arrastado para a janela. */

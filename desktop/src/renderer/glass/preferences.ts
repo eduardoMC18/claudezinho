@@ -9,9 +9,19 @@ import { createContext, useContext } from 'react';
  *  - reduceMotion:       fundo parado e sem molas com overshoot
  *  - reduceTransparency: material opaco (sem WebGL, sem refração)
  *  - thickness:          espessura do vidro como múltiplo do normal, limitada a 0,25–2
+ *  - theme:              'system' (segue o Windows), 'light' ou 'dark'
+ *  - accent:             cor secundária, aplicada nos dois temas
  */
 export type GlassMode = 'clear' | 'tinted';
 export type GlassQuality = 'low' | 'medium' | 'high';
+export type ThemePref = 'system' | 'light' | 'dark';
+export type Accent = 'violet' | 'magenta' | 'amber' | 'sage';
+export const ACCENTS: Array<{ id: Accent; label: string; light: string; dark: string }> = [
+  { id: 'violet', label: 'Violeta', light: '#6e56cf', dark: '#a995ff' },
+  { id: 'magenta', label: 'Magenta', light: '#b8327a', dark: '#f07cb8' },
+  { id: 'amber', label: 'Âmbar', light: '#b26a00', dark: '#f2b14c' },
+  { id: 'sage', label: 'Sálvia', light: '#3d7a5b', dark: '#82c9a3' },
+];
 
 export interface GlassPrefs {
   mode: GlassMode;
@@ -19,6 +29,8 @@ export interface GlassPrefs {
   reduceMotion: boolean;
   reduceTransparency: boolean;
   thickness: number;
+  theme: ThemePref;
+  accent: Accent;
 }
 
 export const THICKNESS_MIN = 0.25;
@@ -37,6 +49,8 @@ export function systemDefaults(): GlassPrefs {
     reduceMotion: mq('(prefers-reduced-motion: reduce)'),
     reduceTransparency: mq('(prefers-reduced-transparency: reduce)') || mq('(forced-colors: active)'),
     thickness: 1,
+    theme: 'system',
+    accent: 'violet',
   };
 }
 
@@ -67,6 +81,8 @@ export function loadPrefs(): GlassPrefs {
       reduceMotion: typeof s.reduceMotion === 'boolean' ? s.reduceMotion : base.reduceMotion,
       reduceTransparency: typeof s.reduceTransparency === 'boolean' ? s.reduceTransparency : base.reduceTransparency,
       thickness: typeof s.thickness === 'number' ? clampThickness(s.thickness) : base.thickness,
+      theme: s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : base.theme,
+      accent: ACCENTS.some((a) => a.id === s.accent) ? (s.accent as Accent) : base.accent,
     };
   } catch {
     return base; // armazenamento indisponível ou corrompido: usa os padrões
@@ -81,6 +97,12 @@ export function clearSavedPrefs(): void {
   try { localStorage.removeItem(KEY); } catch { /* idem */ }
 }
 
+/** Tema em uso: o escolhido, ou o do sistema quando "Sistema". */
+export function resolvedTheme(p: Pick<GlassPrefs, 'theme'>): 'light' | 'dark' {
+  if (p.theme !== 'system') return p.theme;
+  try { return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { return 'light'; }
+}
+
 /** Escreve os atributos `data-lg-*` no <html> (ganchos de CSS e de teste). */
 export function applyAttributes(p: GlassPrefs): void {
   const r = document.documentElement;
@@ -89,6 +111,9 @@ export function applyAttributes(p: GlassPrefs): void {
   r.dataset.lgMotion = p.reduceMotion ? 'reduced' : 'full';
   r.dataset.lgTransparency = p.reduceTransparency ? 'reduced' : 'full';
   r.dataset.lgThickness = String(p.thickness);
+  r.dataset.lgTheme = resolvedTheme(p);
+  r.dataset.lgThemePref = p.theme;
+  r.dataset.accent = p.accent;
 }
 
 export interface PreferencesApi {

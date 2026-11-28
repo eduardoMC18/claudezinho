@@ -12,21 +12,23 @@ in vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
  */
 export const FS_BG = `#version 300 es
 precision highp float;
-uniform vec2 uRes; uniform float uTime; out vec4 o;
+uniform vec2 uRes; uniform float uTime; uniform float uDark; out vec4 o;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 uv = p / uRes;
   float asp = uRes.x / uRes.y;
   float t = uTime;
-  vec3 col = vec3(0.944, 0.945, 0.953);                      // off-white frio (≈ #F1F1F3)
+  // claro: off-white frio (≈ #F1F1F3) · escuro: grafite frio (≈ #16171A); as variações são as mesmas, menores no escuro
+  vec3 col = mix(vec3(0.944, 0.945, 0.953), vec3(0.086, 0.090, 0.102), uDark);
+  float k = mix(1.0, 0.55, uDark);
   vec2 d1 = (uv - vec2(0.20 + 0.025*sin(t*0.045), 0.08 + 0.020*cos(t*0.037))) * vec2(asp, 1.0);
-  col += vec3(0.034, 0.034, 0.031) * exp(-dot(d1, d1) * 2.4);   // poça de luz ampla (topo-esquerda)
+  col += k * vec3(0.034, 0.034, 0.031) * exp(-dot(d1, d1) * 2.4);   // poça de luz ampla (topo-esquerda)
   vec2 d2 = (uv - vec2(0.88 + 0.020*cos(t*0.040), 0.95 + 0.015*sin(t*0.033))) * vec2(asp, 1.0);
-  col -= vec3(0.020, 0.017, 0.010) * exp(-dot(d2, d2) * 1.6);   // sombra fria (base-direita)
+  col -= k * vec3(0.020, 0.017, 0.010) * exp(-dot(d2, d2) * 1.6);   // sombra fria (base-direita)
   vec2 d3 = (uv - vec2(0.62 + 0.030*sin(t*0.050 + 1.0), 0.14)) * vec2(asp, 1.0);
-  col += vec3(0.018) * exp(-dot(d3, d3) * 38.0);                // destaque pequeno e difuso
-  col += (0.5 - uv.y) * 0.010;                                  // profundidade: topo um pouco mais claro
+  col += k * vec3(0.018) * exp(-dot(d3, d3) * 38.0);                // destaque pequeno e difuso
+  col += (0.5 - uv.y) * 0.010 * k;                                  // profundidade: topo um pouco mais claro
   col += (hash(p) - 0.5) / 255.0;                               // dithering
   o = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
@@ -47,6 +49,7 @@ uniform float uThickness;   // espessura como múltiplo do normal (0,25–2)
 uniform float uTint;        // 0 = clear, 1 = tinted (mais véu branco)
 uniform float uDisp;        // 1 = qualidade média/alta (dispersão cromática e sombra), 0 = baixa
 uniform float uDpr;         // pixels do dispositivo por pixel CSS
+uniform float uDark;        // 1 = tema escuro
 out vec4 o;
 vec3 bgAt(vec2 px, float lod){ vec2 q = px / uRes; return textureLod(uBg, vec2(q.x, 1.0 - q.y), lod).rgb; }
 float sdRR(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
@@ -95,23 +98,25 @@ void main(){
       }
       float lum = dot(rgb, vec3(0.299,0.587,0.114));
       rgb = mix(vec3(lum), rgb, 1.5);
-      rgb = type > 1.5 ? mix(rgb, vec3(0.17,0.18,0.20), 0.66) : mix(rgb, vec3(1.0), 0.04 + 0.14*uTint);
+      vec3 veil = mix(vec3(1.0), vec3(0.30, 0.31, 0.35), uDark);       // véu: branco no claro, grafite claro no escuro
+      vec3 prim = mix(vec3(0.17,0.18,0.20), vec3(0.90,0.90,0.93), uDark); // ação principal: grafite / quase branca
+      rgb = type > 1.5 ? mix(rgb, prim, mix(0.66, 0.80, uDark)) : mix(rgb, veil, 0.04 + 0.14*uTint + 0.10*uDark);
       rgb *= 1.0 - 0.10 * pow(1.0 - t, 2.5) * smoothstep(-2.0, 2.0, -d);
     } else {
       rgb = bgAt(p, 2.8);
       float lum = dot(rgb, vec3(0.299,0.587,0.114));
       rgb = mix(vec3(lum), rgb, 1.5);
-      rgb = mix(rgb, vec3(1.0), 0.09 + 0.24*uTint);
+      rgb = mix(rgb, mix(vec3(1.0), vec3(0.24, 0.25, 0.29), uDark), 0.09 + 0.24*uTint + 0.06*uDark);
       rgb *= 1.0 - 0.05 * pow(1.0 - t, 2.2);               // borda interna levemente mais densa: dá espessura à placa
     }
-    rgb *= 1.012;
+    rgb *= mix(1.012, 1.04, uDark);
     float spec = pow(max(dot(N, H), 0.0), 60.0) * (type > 0.5 ? (type > 1.5 ? 0.16 : 1.0) : 0.25);
     float rimBand = smoothstep(2.2, 0.0, -d);
     float lit = abs(dot(g, normalize(L.xy + 1e-4)));
-    float rim = rimBand * (0.25 + 0.75*lit) * (type > 1.5 ? 0.45 : (type > 0.5 ? 0.85 : 0.42));
+    float rim = rimBand * (0.25 + 0.75*lit) * (type > 1.5 ? 0.45 : (type > 0.5 ? 0.85 : 0.42)) * mix(1.0, 0.45, uDark);
     float away = 0.5 - 0.5 * dot(g, normalize(L.xy + 1e-4));   // 1 no lado oposto à luz
     rgb -= smoothstep(1.8, 0.0, -d) * away * 0.05;              // filete escuro no lado sem luz (aresta definida)
-    rgb += spec*0.9 + rim;
+    rgb += spec * 0.9 * mix(1.0, 0.35, uDark) + rim * mix(1.0, 0.7, uDark); // no escuro o especular vira ponto branco: mais discreto
     col = mix(col, rgb, clamp(0.5 - d, 0.0, 1.0));
   }
   o = vec4(col, 1.0);

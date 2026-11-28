@@ -1,9 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GlassEngine } from './engine';
-import {
-  PreferencesContext, applyAttributes, clampThickness, clearSavedPrefs, detectQuality, effectiveQuality, loadPrefs, savePrefs,
-  systemDefaults, type GlassPrefs, type PreferencesApi,
-} from './preferences';
+import { PreferencesContext, applyAttributes, clampThickness, clearSavedPrefs, detectQuality, effectiveQuality, loadPrefs, savePrefs, systemDefaults, type GlassPrefs, type PreferencesApi, resolvedTheme } from './preferences';
 
 interface GlassContextValue {
   /** null quando não há WebGL2 ou o contexto foi perdido (a interface usa o material de reserva em CSS). */
@@ -31,6 +28,15 @@ export function GlassProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefsState] = useState<GlassPrefs>(loadPrefs);
   const [state, setState] = useState<GlassContextValue>({ engine: null, fallback: false });
   const [lost, setLost] = useState(false); // WebGL indisponível ou contexto perdido
+  // tema "Sistema": acompanha a troca claro/escuro do Windows sem reiniciar
+  const [sysDark, setSysDark] = useState(() => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } });
+  useEffect(() => {
+    let mq: MediaQueryList;
+    try { mq = matchMedia('(prefers-color-scheme: dark)'); } catch { return; }
+    const on = () => setSysDark(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   const engineRef = useRef<GlassEngine | null>(null);
 
   const setPrefs = useCallback((p: Partial<GlassPrefs>) => {
@@ -57,10 +63,12 @@ export function GlassProvider({ children }: { children: ReactNode }) {
       quality: effectiveQuality(prefs),
       reduceMotion: prefs.reduceMotion,
       paused: fallbackWanted,
+      dark: resolvedTheme(prefs) === 'dark',
     });
+    window.estudo?.setTheme?.(prefs.theme);
     setState((s) => (s.fallback === fallbackWanted ? s : { ...s, fallback: fallbackWanted }));
     window.__glass = { engine: engineRef.current, fallback: fallbackWanted };
-  }, [prefs, fallbackWanted]);
+  }, [prefs, fallbackWanted, sysDark]);
 
   // cria o motor uma única vez (o contexto WebGL vive enquanto o app vive)
   useEffect(() => {
@@ -77,7 +85,7 @@ export function GlassProvider({ children }: { children: ReactNode }) {
       const p = loadPrefs();
       engine.configure({
         thickness: p.thickness, tinted: p.mode === 'tinted', quality: effectiveQuality(p),
-        reduceMotion: p.reduceMotion, paused: p.reduceTransparency,
+        reduceMotion: p.reduceMotion, paused: p.reduceTransparency, dark: resolvedTheme(p) === 'dark',
       });
       setState({ engine, fallback: p.reduceTransparency });
       window.__glass = { engine, fallback: p.reduceTransparency };

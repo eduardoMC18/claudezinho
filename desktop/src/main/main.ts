@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme } from 'electron';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -78,7 +78,7 @@ function createWindow(): BrowserWindow {
     minHeight: 560,
     // janela oculta suspende o rAF: capturas e medição de quadros exigem janela visível (--shots ou --show)
     show: !SELFTEST || !!SHOTS_DIR || process.argv.includes('--show'),
-    backgroundColor: '#f4f4f6',
+    backgroundColor: windowBackground(),
     title: 'estudoTron 3000',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
@@ -208,6 +208,27 @@ ipcMain.handle('selftest:mouseMove', async (_e, x: number, y: number) => {
   return true;
 });
 
+/** Tema salvo (só "light" | "dark" | "system", sem dados do usuário): evita o clarão branco ao abrir no escuro. */
+const themeFile = () => path.join(app.getPath('userData'), 'theme.json');
+function savedTheme(): string {
+  try { return (JSON.parse(fs.readFileSync(themeFile(), 'utf8')) as { theme?: string }).theme ?? 'system'; } catch { return 'system'; }
+}
+function windowBackground(): string {
+  if (!SELFTEST) {
+    const t = savedTheme();
+    nativeTheme.themeSource = t === 'dark' || t === 'light' ? t : 'system';
+  }
+  return nativeTheme.shouldUseDarkColors ? '#16171a' : '#f1f1f3';
+}
+
+/** Tema escolhido na interface: a barra de título e os menus nativos do Windows acompanham. */
+ipcMain.handle('app:setTheme', (_e, theme: string) => {
+  // no autoteste, "Sistema" = claro (resultado reprodutível em qualquer máquina)
+  nativeTheme.themeSource = theme === 'dark' || theme === 'light' ? theme : SELFTEST ? 'light' : 'system';
+  if (!SELFTEST) { try { fs.writeFileSync(themeFile(), JSON.stringify({ theme: nativeTheme.themeSource })); } catch { /* sem gravação */ } }
+  return nativeTheme.shouldUseDarkColors;
+});
+
 /** Só no autoteste: muda o tamanho da área útil da janela (para testar resoluções). */
 ipcMain.handle('selftest:resize', async (_e, w: number, h: number) => {
   if (!SELFTEST || !mainWindow) return null;
@@ -246,6 +267,7 @@ app.on('window-all-closed', () => app.quit());
 
 app.whenReady().then(async () => {
   if (SELFTEST) {
+    nativeTheme.themeSource = 'light';
     process.env.ESTUDOTRON_DATA_DIR ??= fs.mkdtempSync(path.join(os.tmpdir(), 'estudotron-selftest-'));
     await startSseServer();
     if (SMOKE) {

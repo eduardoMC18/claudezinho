@@ -52,36 +52,40 @@ function languageFor(id: string): Extension {
 // ---------- cores do código (grafite, sem azul saturado; legível sobre o editor claro) ----------
 
 const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword], color: '#7a3e9d', fontWeight: '600' },
-  { tag: [t.definitionKeyword, t.modifier], color: '#7a3e9d' },
-  { tag: [t.string, t.special(t.string), t.regexp], color: '#2f7d32' },
-  { tag: [t.number, t.bool, t.null, t.atom], color: '#a15c00' },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: '#6f7480', fontStyle: 'italic' },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#1f5f8b' },
-  { tag: [t.definition(t.variableName), t.definition(t.function(t.variableName))], color: '#0f4c75', fontWeight: '600' },
-  { tag: [t.typeName, t.className, t.namespace], color: '#8a3b12' },
-  { tag: [t.propertyName], color: '#355c7d' },
-  { tag: [t.operator, t.punctuation, t.bracket], color: '#3c3f46' },
-  { tag: [t.tagName], color: '#8a3b12' },
-  { tag: [t.attributeName], color: '#355c7d' },
-  { tag: t.invalid, color: '#b02d14' },
+  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword], color: 'var(--code-keyword)', fontWeight: '600' },
+  { tag: [t.definitionKeyword, t.modifier], color: 'var(--code-keyword)' },
+  { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--code-string)' },
+  { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--code-number)' },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--code-comment)', fontStyle: 'italic' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--code-function)' },
+  { tag: [t.definition(t.variableName), t.definition(t.function(t.variableName))], color: 'var(--code-def)', fontWeight: '600' },
+  { tag: [t.typeName, t.className, t.namespace], color: 'var(--code-type)' },
+  { tag: [t.propertyName], color: 'var(--code-property)' },
+  { tag: [t.operator, t.punctuation, t.bracket], color: 'var(--code-punct)' },
+  { tag: [t.tagName], color: 'var(--code-type)' },
+  { tag: [t.attributeName], color: 'var(--code-property)' },
+  { tag: t.invalid, color: 'var(--danger)' },
 ]);
 
+// Cores por variáveis CSS (tokens.css): o mesmo tema serve ao claro e ao escuro; a cor secundária marca cursor e seleção.
 const theme = EditorView.theme({
-  '&': { height: '100%', fontSize: '13px', backgroundColor: '#fbfbfc', color: '#1f2023' },
+  '&': { height: '100%', fontSize: '13px', backgroundColor: 'var(--code-bg)', color: 'var(--ink)' },
   '.cm-scroller': { fontFamily: '"Cascadia Code", "Consolas", "JetBrains Mono", monospace', lineHeight: '1.6' },
-  '.cm-content': { padding: '10px 0', caretColor: '#1f2023' },
-  '.cm-gutters': { backgroundColor: '#f2f2f4', color: '#8a8d94', borderRight: '1px solid rgba(0,0,0,.06)' },
-  '.cm-activeLine': { backgroundColor: 'rgba(60, 62, 70, .045)' },
-  '.cm-activeLineGutter': { backgroundColor: 'rgba(60, 62, 70, .08)', color: '#1f2023' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(60, 62, 70, .18) !important' },
-  '.cm-matchingBracket': { backgroundColor: 'rgba(31, 32, 35, .12)', outline: '1px solid rgba(31,32,35,.35)', color: 'inherit' },
-  '.cm-nonmatchingBracket': { backgroundColor: 'rgba(176, 45, 20, .15)', color: '#b02d14' },
-  '.cm-tooltip': { border: '0', borderRadius: '12px', backgroundColor: '#fff', boxShadow: '0 0 0 1px rgba(0,0,0,.08), 0 8px 24px -6px rgba(0,0,0,.18)' },
+  '.cm-content': { padding: '10px 0', caretColor: 'var(--accent)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },
+  '.cm-gutters': { backgroundColor: 'var(--solid-4)', color: 'var(--code-gutter-ink)', borderRight: '1px solid var(--line)' },
+  '.cm-activeLine': { backgroundColor: 'rgba(var(--tint-rgb), .05)' },
+  '.cm-activeLineGutter': { backgroundColor: 'rgba(var(--accent-rgb), .14)', color: 'var(--ink)' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(var(--accent-rgb), .26) !important' },
+  '.cm-selectionMatch': { backgroundColor: 'rgba(var(--accent-rgb), .12)' },
+  '.cm-matchingBracket': { backgroundColor: 'rgba(var(--accent-rgb), .16)', outline: '1px solid rgba(var(--accent-rgb), .55)', color: 'inherit' },
+  '.cm-nonmatchingBracket': { backgroundColor: 'rgba(var(--danger-rgb), .15)', color: 'var(--danger)' },
+  '.cm-tooltip': { border: '0', borderRadius: '12px', backgroundColor: 'var(--solid)', color: 'var(--ink)', boxShadow: '0 0 0 1px var(--line), 0 8px 24px -6px rgba(0,0,0,.25)' },
   '.cm-tooltip-lint': { padding: '2px' },
-  '.cm-diagnostic-error': { borderLeft: '3px solid #b02d14' },
+  '.cm-diagnostic-error': { borderLeft: '3px solid var(--danger)' },
+  '.cm-panels': { backgroundColor: 'var(--solid-3)', color: 'var(--ink)' },
   '&.cm-focused': { outline: 'none' },
-}, { dark: false });
+});
 
 // ---------- observações da correção (linhas marcadas) ----------
 

@@ -5,14 +5,36 @@
   --ink: #1f2023;
   --ink-2: #55575c;
   --ink-3: #6b6d72;
+  --ink-rgb: 31, 32, 35;
   --page: #f1f1f3;
   --solid: #ffffff;
-  --solid-2: #e9e9ec;
+  --solid-2: #e9e9ec;   /* fundo dos PDFs */
+  --solid-3: #f6f6f8;   /* blocos de código/exemplo, rótulos */
+  --solid-4: #f0f1f3;   /* margem do editor, hover de linhas, balão do usuário */
+  --code-bg: #fbfbfc;
+  --surface-rgb: 255, 255, 255;    /* superfícies claras translúcidas (cartões, campos) */
+  --surface-2-rgb: 250, 250, 252;  /* painéis sobrepostos (chat estreito, histórico) */
+  --tint-rgb: 60, 62, 70;          /* véus de tinta para hover/seleção sutil */
+  --line-rgb: 0, 0, 0;             /* contornos finos */
   --line: rgba(0, 0, 0, 0.08);
-  --danger: #b02d14;
-  --success: #14804a;
-  --warning: #8a5a00;
-  --focus: #1f2023;
+  --primary-bg: #2a2b2f;  /* ação principal: grafite no claro */
+  --primary-bg-hover: #3a3b40;
+  --primary-ink: #ffffff;
+  --danger: #b02d14;   --danger-rgb: 176, 45, 20;
+  --success: #0f7a43;  --success-rgb: 15, 122, 67;
+  --warning: #8a5a00;  --warning-rgb: 138, 90, 0;
+  /* marcações da correção de código */
+  --sev-error: #c0392b;   --sev-error-rgb: 192, 57, 43;
+  --sev-warning: #d69e00; --sev-warning-rgb: 214, 158, 0; --sev-warning-ink: #9a6f00;
+  --sev-info: #1f6fb2;    --sev-info-rgb: 31, 111, 178;   --sev-info-ink: #1f5f8b;
+  --tip-error: #fdf1ef; --tip-warning: #fdf7e6; --tip-info: #eef5fb; --tip-correct: #eef7f1;
+  /* cores do código (CodeMirror) */
+  --code-keyword: #7a3e9d; --code-string: #2f7d32; --code-number: #a15c00; --code-comment: #5f636d;
+  --code-function: #1f5f8b; --code-def: #0f4c75; --code-type: #8a3b12; --code-property: #355c7d; --code-punct: #3c3f46;
+  --code-gutter-ink: #8a8d94;
+  /* cor secundária (padrão: violeta); trocada por [data-accent] */
+  --accent: #6e56cf; --accent-rgb: 110, 86, 207; --accent-ink: #ffffff; --accent-text: #5b44b8;
+  --focus: var(--accent);
 
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
   --fs-body: 14px;
@@ -33,15 +55,60 @@
   --ease: cubic-bezier(.32, .72, 0, 1); /* desacelera no fim, sem quicar */
 }
 
+/* ---- Modo escuro: mesmos papéis, valores para fundo escuro (contraste medido no autoteste) ---- */
+:root[data-lg-theme="dark"] {
+  color-scheme: dark;
+  --ink: #ececef;
+  --ink-2: #b6b8bf;
+  --ink-3: #9497a0;
+  --ink-rgb: 236, 236, 240;
+  --page: #16171a;
+  --solid: #26272c;
+  --solid-2: #111214;
+  --solid-3: #2c2d33;
+  --solid-4: #33343a;
+  --code-bg: #1d1e22;
+  --surface-rgb: 44, 45, 51;
+  --surface-2-rgb: 34, 35, 40;
+  --tint-rgb: 220, 222, 230;
+  --line-rgb: 255, 255, 255;
+  --line: rgba(255, 255, 255, 0.10);
+  --primary-bg: #e9e9ee;  /* no escuro a ação principal é clara */
+  --primary-bg-hover: #ffffff;
+  --primary-ink: #16171a;
+  --danger: #ff8a73;   --danger-rgb: 255, 138, 115;
+  --success: #5fd49a;  --success-rgb: 95, 212, 154;
+  --warning: #f0b44c;  --warning-rgb: 240, 180, 76;
+  --sev-error: #ff7b6b;   --sev-error-rgb: 255, 123, 107;
+  --sev-warning: #f2c14e; --sev-warning-rgb: 242, 193, 78; --sev-warning-ink: #f2c14e;
+  --sev-info: #7db8ff;    --sev-info-rgb: 125, 184, 255;  --sev-info-ink: #9cc8ff;
+  --tip-error: #3a2522; --tip-warning: #37301f; --tip-info: #1f2b3a; --tip-correct: #1e3228;
+  --code-keyword: #d2a8ff; --code-string: #a5d6a7; --code-number: #f2b66d; --code-comment: #9ea4ae;
+  --code-function: #8cc4ff; --code-def: #b3d7ff; --code-type: #ffb38a; --code-property: #9ecbf0; --code-punct: #c3c6ce;
+  --code-gutter-ink: #6f737c;
+}
+
+/* ---- Cor secundária: destaques (item ativo, seleção, foco, progresso, chips) nos dois modos ---- */
+:root[data-accent="violet"]  { --accent: #6e56cf; --accent-rgb: 110, 86, 207; --accent-ink: #ffffff; --accent-text: #5b44b8; }
+:root[data-accent="magenta"] { --accent: #b8327a; --accent-rgb: 184, 50, 122; --accent-ink: #ffffff; --accent-text: #a02a69; }
+:root[data-accent="amber"]   { --accent: #b26a00; --accent-rgb: 178, 106, 0;  --accent-ink: #ffffff; --accent-text: #8f5500; }
+:root[data-accent="sage"]    { --accent: #3d7a5b; --accent-rgb: 61, 122, 91;  --accent-ink: #ffffff; --accent-text: #2f6249; }
+:root[data-lg-theme="dark"][data-accent="violet"]  { --accent: #a995ff; --accent-rgb: 169, 149, 255; --accent-ink: #16171a; --accent-text: #bcadff; }
+:root[data-lg-theme="dark"][data-accent="magenta"] { --accent: #f07cb8; --accent-rgb: 240, 124, 184; --accent-ink: #16171a; --accent-text: #f59ac8; }
+:root[data-lg-theme="dark"][data-accent="amber"]   { --accent: #f2b14c; --accent-rgb: 242, 177, 76;  --accent-ink: #16171a; --accent-text: #f5c06c; }
+:root[data-lg-theme="dark"][data-accent="sage"]    { --accent: #82c9a3; --accent-rgb: 130, 201, 163; --accent-ink: #16171a; --accent-text: #99d6b5; }
+
+::selection { background: rgba(var(--accent-rgb), .28); }
+
 /* Material de reserva: opaco e legível. NÃO é Liquid Glass; mantém a interface utilizável. */
 .no-gl #glass-canvas { display: none; }
 .no-gl [data-glass] {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(var(--surface-rgb), 0.86);
   box-shadow: inset 0 0 0 1px var(--line);
   -webkit-backdrop-filter: blur(14px) saturate(1.5);
   backdrop-filter: blur(14px) saturate(1.5);
 }
-.no-gl [data-glass="primary"] { background: #2a2b2f; color: #fff; }
+.no-gl [data-glass="primary"] { background: var(--primary-bg); color: var(--primary-ink); }
 @media (prefers-contrast: more) {
-  .no-gl [data-glass] { box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.45); }
+  .no-gl [data-glass] { box-shadow: inset 0 0 0 1.5px rgba(var(--line-rgb), 0.45); }
 }

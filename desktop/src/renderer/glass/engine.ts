@@ -44,6 +44,8 @@ export interface GlassConfig {
   reduceMotion: boolean;
   /** true = não desenha (material de reserva em CSS no lugar). */
   paused: boolean;
+  /** tema escuro: fundo e vidro escuros */
+  dark: boolean;
 }
 
 export interface EngineEvents {
@@ -77,7 +79,7 @@ export class GlassEngine {
   private readonly cleanup: Array<() => void> = [];
 
   /** Configuração em uso (ver `configure`). */
-  readonly cfg: GlassConfig = { thickness: 1, tinted: false, quality: 'high', reduceMotion: false, paused: false };
+  readonly cfg: GlassConfig = { thickness: 1, tinted: false, quality: 'high', reduceMotion: false, paused: false, dark: false };
 
   /** Telemetria leve para testes e medição (últimos quadros). */
   readonly stats = { frames: 0, dts: [] as number[], shapes: 0, bgClock: 0, bgScale: 1 };
@@ -117,8 +119,8 @@ export class GlassEngine {
     this.gl = gl;
     this.progBg = this.program(VS, FS_BG);
     this.progGlass = this.program(VS, FS_GLASS);
-    for (const n of ['uRes', 'uTime']) this.loc['bg_' + n] = gl.getUniformLocation(this.progBg, n);
-    for (const n of ['uBg', 'uRes', 'uCount', 'uRect', 'uP', 'uPress', 'uLight', 'uThickness', 'uTint', 'uDisp', 'uDpr']) this.loc['g_' + n] = gl.getUniformLocation(this.progGlass, n);
+    for (const n of ['uRes', 'uTime', 'uDark']) this.loc['bg_' + n] = gl.getUniformLocation(this.progBg, n);
+    for (const n of ['uBg', 'uRes', 'uCount', 'uRect', 'uP', 'uPress', 'uLight', 'uThickness', 'uTint', 'uDisp', 'uDpr', 'uDark']) this.loc['g_' + n] = gl.getUniformLocation(this.progGlass, n);
     gl.bindVertexArray(gl.createVertexArray());
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -309,6 +311,7 @@ export class GlassEngine {
     gl.useProgram(this.progBg);
     gl.uniform2f(loc.bg_uRes, this.bgW, this.bgH);
     gl.uniform1f(loc.bg_uTime, this.bgClock);
+    gl.uniform1f(loc.bg_uDark, this.cfg.dark ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, this.bgTex);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -327,6 +330,7 @@ export class GlassEngine {
     gl.uniform2f(loc.g_uLight, L.x * dpr, L.y * dpr);
     gl.uniform1f(loc.g_uThickness, this.cfg.thickness);
     gl.uniform1f(loc.g_uTint, this.cfg.tinted ? 1 : 0);
+    gl.uniform1f(loc.g_uDark, this.cfg.dark ? 1 : 0);
     gl.uniform1f(loc.g_uDisp, TIERS[this.cfg.quality].dispersion ? 1 : 0);
     gl.uniform1f(loc.g_uDpr, dpr);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
