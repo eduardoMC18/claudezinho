@@ -18,8 +18,8 @@ class StartRequest(BaseModel):
     name: str = Field(default="", max_length=120)
     subject: str = Field(default="", max_length=120)
     document_ids: list[str] | None = None
-    reading: bool = True
-    practice: bool = True
+    reading: bool | None = None
+    practice: bool | None = None
     page_goal: int | None = Field(default=None, ge=1, le=100000)
     exercise_goal: int | None = Field(default=None, ge=1, le=1000)
 

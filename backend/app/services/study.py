@@ -25,6 +25,7 @@ DEFAULT_MIN_PAGE_SECONDS = 10
 KEY_MIN_PAGE = "study.min_page_seconds"
 MAX_MINUTES = 24 * 60
 MAX_BATCH_SECONDS = 180.0
+AUTO = 2  # modalidade não declarada: só entra na nota se fizer sentido (ver _end)
 
 
 class StudyError(ChatError):
@@ -51,7 +52,7 @@ class StudyService:
     # ------------------------------------------------------------------ ciclo de vida
 
     def start(self, *, planned_minutes: float, name: str = "", subject: str = "", document_ids: list[str] | None = None,
-              reading: bool = True, practice: bool = True, page_goal: int | None = None,
+              reading: bool | None = None, practice: bool | None = None, page_goal: int | None = None,
               exercise_goal: int | None = None) -> dict:
         if not 1 <= planned_minutes <= MAX_MINUTES:
             raise StudyError("bad_duration", f"A duração deve ficar entre 1 e {MAX_MINUTES} minutos.")
@@ -61,6 +62,8 @@ class StudyService:
             if self._active_row() is not None:
                 raise StudyError("already_active", "Já existe uma sessão ativa. Retome ou finalize antes de começar outra.")
             documents = self._documents(document_ids)
+            auto_reading, auto_practice = reading is None, practice is None
+            reading, practice = reading is not False, practice is not False
             basis = ex_basis = None
             if reading:
                 if page_goal:
@@ -80,7 +83,8 @@ class StudyService:
                     "INSERT INTO study_session (id, name, subject, status, planned_seconds, created_at, last_seen_at,"
                     " plan_reading, plan_practice, page_goal, page_goal_basis, exercise_goal, exercise_goal_basis,"
                     " min_page_seconds, documents_json) VALUES (?,?,?,'running',?,?,?,?,?,?,?,?,?,?,?)",
-                    (sid, name.strip(), subject.strip(), planned, now, now, int(reading), int(practice),
+                    (sid, name.strip(), subject.strip(), planned, now, now, AUTO if auto_reading else int(reading),
+                     AUTO if auto_practice else int(practice),
                      page_goal if reading else None, basis, exercise_goal if practice else None, ex_basis,
                      self.min_page_seconds(), json.dumps(documents)))
                 conn.execute("INSERT INTO study_segment (session_id, started_at) VALUES (?, ?)", (sid, now))
@@ -351,9 +355,16 @@ class StudyService:
         row = conn.execute("SELECT * FROM study_session WHERE id=?", (session_id,)).fetchone()
         effective = self._effective(conn, session_id)
         pages = self._page_count(conn, session_id)
+        # sem declaração: leitura vale se havia PDF ou página vista; prática, se algum exercício foi aberto
+        reading, practice = bool(row["plan_reading"]), bool(row["plan_practice"])
+        if row["plan_reading"] == AUTO:
+            reading = pages > 0 or bool(json.loads(row["documents_json"]))
+        if row["plan_practice"] == AUTO:
+            practice = conn.execute("SELECT 1 FROM study_activity WHERE session_id=? LIMIT 1",
+                                    (session_id,)).fetchone() is not None
         score = compute_score(
             planned_seconds=row["planned_seconds"], effective_seconds=effective,
-            plan_reading=bool(row["plan_reading"]), plan_practice=bool(row["plan_practice"]), pages=pages,
+            plan_reading=reading, plan_practice=practice, pages=pages,
             page_goal=row["page_goal"], exercise_scores=self._done_scores(conn, session_id),
             exercise_goal=row["exercise_goal"])
         conn.execute("UPDATE study_session SET status=?, ended_at=?, pause_reason=NULL, score=?, score_json=? WHERE id=?",

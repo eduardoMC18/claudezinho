@@ -57,13 +57,6 @@ export interface SessionDetailData extends StudySession {
 export interface PageView { document_id: string; page: number; seconds: number }
 export interface StartBody {
   planned_minutes: number;
-  name: string;
-  subject: string;
-  document_ids: string[] | null;
-  reading: boolean;
-  practice: boolean;
-  page_goal: number | null;
-  exercise_goal: number | null;
 }
 
 const base = (id: string) => `/study/sessions/${encodeURIComponent(id)}`;
