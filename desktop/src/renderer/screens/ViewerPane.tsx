@@ -130,6 +130,7 @@ export const ViewerPane = forwardRef<ViewerPaneHandle, Props>(function ViewerPan
       radius={30}
       bevel={20}
       data-pane={slot}
+      data-doc-id={doc?.id}
       onDragEnter={(e) => { e.preventDefault(); setDragging(true); }}
       onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDragging(true); }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}

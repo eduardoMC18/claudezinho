@@ -7,6 +7,10 @@ import { Exercises } from './screens/Exercises';
 import { Reader } from './screens/Reader';
 import type { CiteTarget } from './screens/ChatPanel';
 import { Settings } from './screens/Settings';
+import { StudyDashboard } from './screens/StudyDashboard';
+import { DynamicIsland } from './study/DynamicIsland';
+import { SessionDetail } from './study/SessionDetail';
+import { useStudy } from './study/useStudy';
 import { Sidebar, type ScreenId } from './ui/Sidebar';
 import { useSidebar } from './ui/useSidebar';
 import { runSelfTest } from './selftest';
@@ -16,6 +20,19 @@ export function App() {
   const [pending, setPending] = useState<CiteTarget | null>(null);
   const chat = useChat(); // fora das telas: uma resposta em andamento continua ao trocar de tela
   const sidebar = useSidebar();
+  const study = useStudy(); // fora das telas: a sessão continua ao navegar
+  const [detail, setDetail] = useState<string | null>(null);
+  // fim de sessão: a ilha mostra a conclusão por um instante antes do resultado
+  const [resultId, setResultId] = useState<string | null>(null);
+  const finishedId = study.finished?.id ?? null;
+  useEffect(() => {
+    if (!finishedId) { setResultId(null); return; }
+    const t = window.setTimeout(() => setResultId(finishedId), 1400);
+    return () => window.clearTimeout(t);
+  }, [finishedId]);
+  const finishing = !!finishedId && resultId !== finishedId;
+  const islandOn = !!study.active || finishing;
+  useEffect(() => { window.__glass?.engine?.kick(450); }, [islandOn]);
 
   // a largura da barra anima em CSS; o vidro precisa redesenhar a cada quadro enquanto isso
   useEffect(() => { window.__glass?.engine?.kick(450); }, [sidebar.collapsed]);
@@ -30,9 +47,14 @@ export function App() {
     setScreen('reader');
   };
 
+  const openLab = (exerciseId: string) => {
+    try { localStorage.setItem('estudotron.codelab.last', exerciseId); } catch { /* sem armazenamento */ }
+    setScreen('codelab');
+  };
+
   return (
     <GlassProvider>
-      <div className="app" data-sidebar={sidebar.collapsed ? 'collapsed' : 'expanded'}>
+      <div className="app" data-sidebar={sidebar.collapsed ? 'collapsed' : 'expanded'} data-island={islandOn ? '1' : '0'}>
         <Sidebar screen={screen} onSelect={setScreen} collapsed={sidebar.collapsed} onToggle={sidebar.toggle} />
         <div className="main">
           {screen === 'reader' && <Reader chat={chat} pending={pending} onPendingDone={() => setPending(null)} onOpenSettings={() => setScreen('settings')} />}
@@ -42,9 +64,15 @@ export function App() {
           {screen === 'codelab' && (
             <CodeLab onOpenReader={() => setScreen('reader')} onOpenSettings={() => setScreen('settings')} onOpenReference={openReference} />
           )}
+          {screen === 'study' && <StudyDashboard api={study} onOpenSession={setDetail} />}
           {screen === 'settings' && <Settings />}
         </div>
       </div>
+      <DynamicIsland study={study} finishing={finishing} />
+      {resultId && resultId === finishedId && (
+        <SessionDetail id={resultId} result onClose={study.dismissResult} onOpenReference={openReference} onOpenLab={openLab} />
+      )}
+      {detail && <SessionDetail id={detail} result={false} onClose={() => setDetail(null)} onOpenReference={openReference} onOpenLab={openLab} />}
     </GlassProvider>
   );
 }

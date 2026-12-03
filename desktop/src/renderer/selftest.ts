@@ -2,6 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Markdown } from './chat/Markdown';
+import { studyScenario } from './selftestStudy';
 
 interface Check { name: string; ok: boolean; detail?: string }
 
@@ -1251,6 +1252,7 @@ export async function runSelfTest(): Promise<void> {
     await canvasScenario(info, check);
     await codeLabScenario(info, check);
     await themeScenario(info, check);
+    await studyScenario(info, check);
   }
 
   window.estudo.reportSelfTest({ ok: results.every((r) => r.ok), checks: results });

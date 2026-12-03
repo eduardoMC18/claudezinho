@@ -6,7 +6,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import ai_settings, canvas, chat, codelab, documents, exercises, health, workspace
+from app.api import ai_settings, canvas, chat, codelab, documents, exercises, health, study, workspace
 from app.config import default_db_path
 from app.infra.canvas_repo import CanvasRepository
 from app.infra.codelab_repo import CodeLabRepository
@@ -25,6 +25,7 @@ from app.services.chunking import CHUNKER_VERSION
 from app.services.exercises import ExerciseService
 from app.services.ingestion import Executor, IngestionService, spawn_thread
 from app.services.retrieval import Bm25Retriever
+from app.services.study import StudyService
 from app.services.workspace import WorkspaceService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -76,6 +77,8 @@ def create_app(
     app.state.exercises = ExerciseService(workspace_service, repo, retriever, ai, catalog.chat)
     app.state.codelab = CodeLabService(workspace_service, repo, CodeLabRepository(db), retriever, ai, catalog.chat)
 
+    app.state.study = StudyService(db, settings)  # pausa sessões que ficaram abertas
+
     # Manutenção na abertura: respostas interrompidas, indexações pendentes e mudança de chunking.
     conversations.mark_streaming_as_cancelled()
     if settings.get(KEY_CHUNKER_VERSION) != str(CHUNKER_VERSION):
@@ -92,6 +95,7 @@ def create_app(
     app.include_router(chat.router)
     app.include_router(exercises.router)
     app.include_router(codelab.router)
+    app.include_router(study.router)
 
     # Visualizador PDF.js (arquivos estáticos públicos, sem dados do usuário).
     app.mount("/viewer", StaticFiles(directory=STATIC_DIR / "viewer", html=True), name="viewer")

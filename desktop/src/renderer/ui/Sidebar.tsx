@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GlassButton } from './GlassButton';
 import { GlassPanel } from './GlassPanel';
-import { BookIcon, CodeIcon, GearIcon, PencilIcon, SidebarToggleIcon } from './icons';
+import { BookIcon, ChartIcon, CodeIcon, GearIcon, PencilIcon, SidebarToggleIcon } from './icons';
 
-export type ScreenId = 'reader' | 'exercises' | 'codelab' | 'settings';
+export type ScreenId = 'reader' | 'exercises' | 'codelab' | 'study' | 'settings';
 
 const ITEMS: Array<{ id: ScreenId; label: string; icon: ReactNode }> = [
   { id: 'reader', label: 'Leitor de PDFs', icon: <BookIcon /> },
   { id: 'exercises', label: 'Criar Exercícios', icon: <PencilIcon /> },
   { id: 'codelab', label: 'Laboratório de Código', icon: <CodeIcon /> },
+  { id: 'study', label: 'Painel de Estudos', icon: <ChartIcon /> },
 ];
 
 /** Dica ao lado do ícone (só na barra recolhida). Aparece com o mouse ou com o foco do teclado. */

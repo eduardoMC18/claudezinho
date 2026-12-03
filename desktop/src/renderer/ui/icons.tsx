@@ -39,6 +39,9 @@ export const LinkIcon = () => (
 export const RefreshIcon = () => (
   <svg {...base}><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4.5v4h-4" /></svg>
 );
+export const ChartIcon = () => (
+  <svg {...base}><path d="M4 4v16h16" /><path d="M8.5 16v-4M12.5 16V8M16.5 16v-6" /></svg>
+);
 export const CodeIcon = () => (
   <svg {...base}><path d="M8.5 7.5L4 12l4.5 4.5" /><path d="M15.5 7.5L20 12l-4.5 4.5" /><path d="M13.5 5l-3 14" /></svg>
 );

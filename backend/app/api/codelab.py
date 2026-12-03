@@ -1,9 +1,12 @@
 """Laboratório de Código: disponibilidade, desafios, correção, dicas, solução e histórico."""
 
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.api.auth import require_token
+from app.api.study import record, running_session
 from app.domain.models import ChatError
 from app.providers.base import ProviderError
 from app.services.codelab import CodeLabService
@@ -43,7 +46,11 @@ def status(request: Request) -> dict:
 
 @router.post("/exercises")
 def generate(body: GenerateRequest, request: Request) -> dict:
-    return _call(lambda: _svc(request).generate(body.language))
+    session_id = running_session(request)
+    exercise = _call(lambda: _svc(request).generate(body.language))
+    record(request, session_id, "lab_started", exercise["id"], title=exercise["title"],
+           detail={"exercise_id": exercise["id"]})
+    return exercise
 
 
 @router.get("/exercises")
@@ -63,7 +70,17 @@ def save_code(exercise_id: str, body: CodeRequest, request: Request) -> None:
 
 @router.post("/exercises/{exercise_id}/grade")
 def grade(exercise_id: str, body: CodeRequest, request: Request) -> dict:
-    return _call(lambda: _svc(request).grade(exercise_id, body.code))
+    session_id = running_session(request)
+    attempt = uuid.uuid4().hex
+    title = _call(lambda: _svc(request).get(exercise_id))["title"]
+    detail = {"exercise_id": exercise_id}
+    # exercício gerado antes da sessão: a primeira submissão marca o início
+    record(request, session_id, "lab_started", exercise_id, title=title, detail=detail)
+    record(request, session_id, "lab_submitted", attempt, title=title, detail=detail)
+    grade = _call(lambda: _svc(request).grade(exercise_id, body.code))
+    # um registro por exercício (reenvios guardam a melhor nota)
+    record(request, session_id, "lab_graded", exercise_id, title=title, score=grade["score"], detail=detail)
+    return grade
 
 
 @router.post("/exercises/{exercise_id}/hint")
