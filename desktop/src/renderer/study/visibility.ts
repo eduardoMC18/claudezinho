@@ -52,3 +52,6 @@ export function duration(seconds: number): string {
   const m = Math.floor(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 }
+
+/** "1 página", "2 páginas". */
+export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

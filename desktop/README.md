@@ -158,6 +158,10 @@ Nova tela da barra lateral. Analisa o conteúdo dos PDFs do Leitor (`services/co
 
 Configurações → Aparência: **Tema** (Sistema, que segue o Windows; Claro; Escuro) e **Cor secundária** (Violeta, que é o padrão, Magenta, Âmbar e Sálvia), salvos em `estudotron.glass`. Tudo sai de tokens (`styles/tokens.css`): as cores fixas do CSS viraram tokens com versão clara e escura (`--surface-rgb`, `--tint-rgb`, `--line-rgb`, `--primary-*`, `--sev-*`, `--code-*`, `--accent*`). O motor de vidro recebe `uDark`: fundo grafite, véu escuro na película, lente primária clara e especular mais discreto. A cor secundária vai em área pequena: item ativo, seleção, foco, progresso, chips, cursor do editor e mensagem do usuário no chat. A barra de título do Windows acompanha o tema (`nativeTheme`), e o processo principal guarda o tema em `userData/theme.json` para a janela abrir sem clarão. O `--selftest` (129 checks) mede o contraste de cada cor de texto sobre cada superfície nos dois temas (mínimo AA de 4,5:1; 7:1 para o texto principal), lê da GPU o fundo escuro e o texto sobre o vidro (mínimo de 12:1 no escuro) e captura todas as telas (`docs/screenshots/electron-tema-*.png`). No autoteste, "Sistema" vale como claro, para o resultado ser reproduzível.
 
+## Painel de Estudos em Liquid Glass (06/12/2026)
+
+Cartões em duas camadas: a moldura é **Film** (vidro do motor WebGL2) e o miolo é **Solid** (opaco, com o conteúdo nítido). O seletor de período é uma película com **uma lente** na opção ativa. A ilha e os diálogos continuam opacos de propósito. **Novo no motor:** cada superfície é recortada pelo ancestral que rola (`scrollParent` em `glass/engine.ts`, uniforme `uClip` no shader), então vidro dentro de área rolável não vaza mais por cima do cabeçalho; `GlassConfig.clip` existe só para o teste A/B. Medido no `--selftest` (149 checks): 10 superfícies de vidro na tela, contraste do título no miolo de 16,3:1, mola da lente com 45 quadros (média de 16,7 ms, p95 de 16,8 ms) e prova A/B do recorte (cabeçalho puro 247,8; sem recorte 254,1; com recorte 247,8). Capturas em `docs/screenshots/electron-painel-*.png`.
+
 ## Comandos (PowerShell)
 
 ```powershell

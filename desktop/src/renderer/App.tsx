@@ -31,6 +31,13 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [finishedId]);
   const finishing = !!finishedId && resultId !== finishedId;
+  // fechado sem ter sido carregado: some agora, mas continua não visto no servidor
+  const [postponed, setPostponed] = useState<string | null>(null);
+  const resultReady = !!resultId && resultId === finishedId && resultId !== postponed;
+  const closeResult = (seen: boolean) => {
+    setPostponed(resultId);
+    if (seen) study.dismissResult();
+  };
   const islandOn = !!study.active || finishing;
   useEffect(() => { window.__glass?.engine?.kick(450); }, [islandOn]);
 
@@ -68,11 +75,15 @@ export function App() {
           {screen === 'settings' && <Settings />}
         </div>
       </div>
-      <DynamicIsland study={study} finishing={finishing} />
-      {resultId && resultId === finishedId && (
-        <SessionDetail id={resultId} result onClose={study.dismissResult} onOpenReference={openReference} onOpenLab={openLab} />
+      <DynamicIsland study={study} finishing={finishing} screen={screen} />
+      {/* um modal por vez: com um detalhe aberto, o resultado espera ele ser fechado */}
+      {detail ? (
+        <SessionDetail key={'detail-' + detail} id={detail} result={false} version={study.version} onClose={() => setDetail(null)}
+          onOpenReference={openReference} onOpenLab={openLab} />
+      ) : resultReady && (
+        <SessionDetail key={'result-' + resultId} id={resultId!} result onClose={closeResult}
+          onViewDetails={() => { setDetail(resultId); closeResult(true); }} onOpenReference={openReference} onOpenLab={openLab} />
       )}
-      {detail && <SessionDetail id={detail} result={false} onClose={() => setDetail(null)} onOpenReference={openReference} onOpenLab={openLab} />}
     </GlassProvider>
   );
 }

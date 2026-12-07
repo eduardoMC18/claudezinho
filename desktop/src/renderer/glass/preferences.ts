@@ -19,7 +19,7 @@ export type Accent = 'violet' | 'magenta' | 'amber' | 'sage';
 export const ACCENTS: Array<{ id: Accent; label: string; light: string; dark: string }> = [
   { id: 'violet', label: 'Violeta', light: '#6e56cf', dark: '#a995ff' },
   { id: 'magenta', label: 'Magenta', light: '#b8327a', dark: '#f07cb8' },
-  { id: 'amber', label: 'Âmbar', light: '#b26a00', dark: '#f2b14c' },
+  { id: 'amber', label: 'Âmbar', light: '#a86400', dark: '#f2b14c' },
   { id: 'sage', label: 'Sálvia', light: '#3d7a5b', dark: '#82c9a3' },
 ];
 

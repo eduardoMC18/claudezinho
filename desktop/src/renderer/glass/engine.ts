@@ -25,6 +25,17 @@ interface Rec {
   opts: GlassOpts;
   depth: number;
   press: Spring;
+  /** Ancestral com rolagem: o vidro é recortado por ele (como o DOM faz com o conteúdo). */
+  clipEl: HTMLElement | null;
+}
+
+/** Primeiro ancestral que rola (overflow auto/scroll/overlay); null = a janela. */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    const o = getComputedStyle(n);
+    if (/(auto|scroll|overlay)/.test(o.overflowY + o.overflowX)) return n;
+  }
+  return null;
 }
 
 const DPR_CAP = 2;
@@ -46,6 +57,8 @@ export interface GlassConfig {
   paused: boolean;
   /** tema escuro: fundo e vidro escuros */
   dark: boolean;
+  /** recorta cada superfície pela área de rolagem onde ela está (desligar só em testes) */
+  clip: boolean;
 }
 
 export interface EngineEvents {
@@ -73,13 +86,14 @@ export class GlassEngine {
   private readonly rects = new Float32Array(MAX_SHAPES * 4);
   private readonly prm = new Float32Array(MAX_SHAPES * 4);
   private readonly prs = new Float32Array(MAX_SHAPES);
+  private readonly clips = new Float32Array(MAX_SHAPES * 4);
   private bgW = 0;
   private bgH = 0;
   private probes: Array<{ x: number; y: number; done: (rgb: number[]) => void }> = [];
   private readonly cleanup: Array<() => void> = [];
 
   /** Configuração em uso (ver `configure`). */
-  readonly cfg: GlassConfig = { thickness: 1, tinted: false, quality: 'high', reduceMotion: false, paused: false, dark: false };
+  readonly cfg: GlassConfig = { thickness: 1, tinted: false, quality: 'high', reduceMotion: false, paused: false, dark: false, clip: true };
 
   /** Telemetria leve para testes e medição (últimos quadros). */
   readonly stats = { frames: 0, dts: [] as number[], shapes: 0, bgClock: 0, bgScale: 1 };
@@ -120,7 +134,7 @@ export class GlassEngine {
     this.progBg = this.program(VS, FS_BG);
     this.progGlass = this.program(VS, FS_GLASS);
     for (const n of ['uRes', 'uTime', 'uDark']) this.loc['bg_' + n] = gl.getUniformLocation(this.progBg, n);
-    for (const n of ['uBg', 'uRes', 'uCount', 'uRect', 'uP', 'uPress', 'uLight', 'uThickness', 'uTint', 'uDisp', 'uDpr', 'uDark']) this.loc['g_' + n] = gl.getUniformLocation(this.progGlass, n);
+    for (const n of ['uBg', 'uRes', 'uCount', 'uRect', 'uP', 'uPress', 'uClip', 'uLight', 'uThickness', 'uTint', 'uDisp', 'uDpr', 'uDark']) this.loc['g_' + n] = gl.getUniformLocation(this.progGlass, n);
     gl.bindVertexArray(gl.createVertexArray());
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -176,13 +190,13 @@ export class GlassEngine {
   register(el: HTMLElement, opts: GlassOpts): GlassHandle {
     let depth = 0;
     for (let n: HTMLElement | null = el.parentElement; n; n = n.parentElement) depth++;
-    const rec: Rec = { el, opts, depth, press: new Spring(0, this.cfg.reduceMotion ? 1 : 0.62, 30) };
+    const rec: Rec = { el, opts, depth, press: new Spring(0, this.cfg.reduceMotion ? 1 : 0.62, 30), clipEl: scrollParent(el) };
     this.recs.push(rec);
     this.recs.sort((a, b) => a.depth - b.depth); // pai antes do filho (o filho desenha por cima)
     this.request();
     return {
       press: (on) => { rec.press.target = on ? 1 : 0; this.request(); },
-      update: (o) => { rec.opts = o; this.request(); },
+      update: (o) => { rec.opts = o; rec.clipEl = scrollParent(el); this.request(); },
       dispose: () => {
         const i = this.recs.indexOf(rec);
         if (i >= 0) this.recs.splice(i, 1);
@@ -300,6 +314,12 @@ export class GlassEngine {
       this.rects.set([b.left * dpr, b.top * dpr, b.width * dpr, b.height * dpr], n * 4);
       this.prm.set([radius, bevel, (type ? 14 : 8) * dpr, type], n * 4);
       this.prs[n] = r.press.x;
+      if (r.clipEl && this.cfg.clip) {
+        const c = r.clipEl.getBoundingClientRect();   // área visível do rolável (sem borda e sem a barra de rolagem)
+        this.clips.set([(c.left + r.clipEl.clientLeft) * dpr, (c.top + r.clipEl.clientTop) * dpr, r.clipEl.clientWidth * dpr, r.clipEl.clientHeight * dpr], n * 4);
+      } else {
+        this.clips.set([-1e6, -1e6, 2e6, 2e6], n * 4);
+      }
       n++;
     }
     this.stats.shapes = n;
@@ -327,6 +347,7 @@ export class GlassEngine {
     gl.uniform4fv(loc.g_uRect, this.rects);
     gl.uniform4fv(loc.g_uP, this.prm);
     gl.uniform1fv(loc.g_uPress, this.prs);
+    gl.uniform4fv(loc.g_uClip, this.clips);
     gl.uniform2f(loc.g_uLight, L.x * dpr, L.y * dpr);
     gl.uniform1f(loc.g_uThickness, this.cfg.thickness);
     gl.uniform1f(loc.g_uTint, this.cfg.tinted ? 1 : 0);

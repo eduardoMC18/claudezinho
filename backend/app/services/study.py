@@ -127,11 +127,14 @@ class StudyService:
 
     def heartbeat(self, batch_id: str | None = None, pages: list[dict] | None = None) -> dict:
         with self._lock:
+            row = self._active_row()
+            # só com sinal recente: depois de um sumiço o lote não vale (a sessão será pausada no último sinal)
+            if (row is not None and row["status"] == "running" and pages and batch_id
+                    and self.clock() - row["last_seen_at"] <= GAP_LIMIT):
+                self._add_pages(row, batch_id, pages)
             self._sync()
             row = self._active_row()
             if row is not None:
-                if row["status"] == "running" and pages and batch_id:
-                    self._add_pages(row, batch_id, pages)
                 with self._db.session() as conn:
                     conn.execute("UPDATE study_session SET last_seen_at=? WHERE id=?", (self.clock(), row["id"]))
             return self.state()
@@ -185,6 +188,10 @@ class StudyService:
         # não aceita mais tempo de visualização do que o tempo que passou desde o último sinal (com folga)
         limit = min(max(now - row["last_seen_at"], 0) + 2, MAX_BATCH_SECONDS)
         with self._db.session() as conn:
+            deadline = self._deadline(conn, row)
+            if deadline is not None and deadline < now:
+                limit = min(limit, max(deadline - row["last_seen_at"], 0) + 2)
+                now = deadline  # nada fica registrado depois do fim da sessão
             done = conn.execute("INSERT OR IGNORE INTO study_batch (session_id, batch_id) VALUES (?,?)",
                                 (row["id"], batch_id)).rowcount
             if not done:
@@ -221,8 +228,12 @@ class StudyService:
             if days > 0:
                 first = today - timedelta(days=days - 1)
             else:
-                first = min(per_day, default=today)
-            in_range = [r for r in rows if date.fromtimestamp(r["created_at"]) >= first]
+                first = min([*per_day, *(date.fromtimestamp(r["created_at"]) for r in rows)], default=today)
+            # entra no período quem foi criada nele ou teve tempo ativo nele (ex.: cruzou a meia-noite)
+            active_in = {seg["session_id"] for seg in segments
+                         if date.fromtimestamp(seg["ended_at"] or self.clock()) >= first
+                         and (seg["ended_at"] or self.clock()) > seg["started_at"]}
+            in_range = [r for r in rows if date.fromtimestamp(r["created_at"]) >= first or r["id"] in active_in]
             finished = [r for r in in_range if r["status"] not in ACTIVE]
             scores = [r["score"] for r in finished if r["score"] is not None]
 
@@ -231,7 +242,7 @@ class StudyService:
                 day = first + timedelta(days=offset)
                 grades = [{"session_id": r["id"], "name": r["name"], "score": r["score"], "at": r["created_at"]}
                           for r in reversed(finished)
-                          if r["score"] is not None and date.fromtimestamp(r["created_at"]) == day]
+                          if r["score"] is not None and max(date.fromtimestamp(r["created_at"]), first) == day]
                 series.append({"date": day.isoformat(), "seconds": round(per_day.get(day, 0)), "grades": grades,
                                "average": round(sum(g["score"] for g in grades) / len(grades), 1) if grades else None})
 
@@ -268,16 +279,23 @@ class StudyService:
                                      (session_id,)).fetchall()
                 activities = conn.execute("SELECT * FROM study_activity WHERE session_id=? ORDER BY at, id",
                                           (session_id,)).fetchall()
-                available = {r["id"]: r["slot"] for r in conn.execute("SELECT id, slot FROM document")}
+                loaded = conn.execute("SELECT id, slot, sha256 FROM document").fetchall()
+                available = {r["id"]: r["slot"] for r in loaded}
                 labs = {r["id"] for r in conn.execute("SELECT id FROM lab_exercise")}
+            current_id = {r["sha256"]: r["id"] for r in loaded}
+            last_id = {p["doc_key"]: p["document_id"] for p in pages}
+            doc_id = {key: current_id.get(key, value) for key, value in last_id.items()}
             pauses = [{"from": a["ended_at"], "to": b["started_at"]} for a, b in zip(segments, segments[1:])]
-            if segments and segments[-1]["ended_at"] and row["status"] == "paused":
-                pauses.append({"from": segments[-1]["ended_at"], "to": None})
+            last_end = segments[-1]["ended_at"] if segments else None
+            if last_end and row["status"] == "paused":
+                pauses.append({"from": last_end, "to": None})
+            elif last_end and row["ended_at"] and row["ended_at"] - last_end >= 1:
+                pauses.append({"from": last_end, "to": row["ended_at"], "ended": True})  # encerrada sem retomar
 
             timeline = [{"at": row["created_at"], "kind": "session_started", "text": "Sessão iniciada", "score": None}]
             for p in pauses:
                 timeline.append({"at": p["from"], "kind": "paused", "text": "Pausa", "score": None})
-                if p["to"]:
+                if p["to"] and not p.get("ended"):
                     timeline.append({"at": p["to"], "kind": "resumed", "text": "Retomada", "score": None})
             timeline += [{"at": p["counted_at"], "kind": "page", "score": None,
                           "text": f"Página {p['page']} de {p['document_name']}"} for p in pages if p["counted_at"]]
@@ -288,11 +306,11 @@ class StudyService:
 
             return {
                 **summary,
-                "pauses": pauses,
+                "pauses": [{"from": p["from"], "to": p["to"]} for p in pauses],
                 "timeline": timeline,
-                "pages": [{"document_id": p["document_id"], "document_name": p["document_name"], "page": p["page"],
+                "pages": [{"document_id": doc_id[p["doc_key"]], "document_name": p["document_name"], "page": p["page"],
                            "seconds": round(p["seconds"]), "counted": p["counted_at"] is not None,
-                           "slot": available.get(p["document_id"])} for p in pages],
+                           "slot": available.get(doc_id[p["doc_key"]])} for p in pages],
                 "activities": [{"kind": a["kind"], "ref": a["ref"], "at": a["at"], "title": a["title"],
                                 "score": a["score"], "detail": json.loads(a["detail_json"]),
                                 "available": a["kind"].startswith("lab_") and

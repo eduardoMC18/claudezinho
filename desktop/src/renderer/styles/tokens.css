@@ -91,7 +91,7 @@
 /* ---- Cor secundária: destaques (item ativo, seleção, foco, progresso, chips) nos dois modos ---- */
 :root[data-accent="violet"]  { --accent: #6e56cf; --accent-rgb: 110, 86, 207; --accent-ink: #ffffff; --accent-text: #5b44b8; }
 :root[data-accent="magenta"] { --accent: #b8327a; --accent-rgb: 184, 50, 122; --accent-ink: #ffffff; --accent-text: #a02a69; }
-:root[data-accent="amber"]   { --accent: #b26a00; --accent-rgb: 178, 106, 0;  --accent-ink: #ffffff; --accent-text: #8f5500; }
+:root[data-accent="amber"]   { --accent: #a86400; --accent-rgb: 168, 100, 0;  --accent-ink: #ffffff; --accent-text: #8f5500; }
 :root[data-accent="sage"]    { --accent: #3d7a5b; --accent-rgb: 61, 122, 91;  --accent-ink: #ffffff; --accent-text: #2f6249; }
 :root[data-lg-theme="dark"][data-accent="violet"]  { --accent: #a995ff; --accent-rgb: 169, 149, 255; --accent-ink: #16171a; --accent-text: #bcadff; }
 :root[data-lg-theme="dark"][data-accent="magenta"] { --accent: #f07cb8; --accent-rgb: 240, 124, 184; --accent-ink: #16171a; --accent-text: #f59ac8; }

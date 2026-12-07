@@ -1,5 +1,5 @@
-/** Resultado e detalhes de uma sessão (modal). */
-import { useEffect, useState } from 'react';
+/** Resultado e detalhes de uma sessão (modal nativo: foco preso e fundo inerte). */
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ExRef } from '../api';
 import { study, type SessionDetailData } from './api';
 import { clock, duration } from './visibility';
@@ -12,20 +12,50 @@ export const STATUS_LABEL = { running: 'Em andamento', paused: 'Pausada', comple
 interface Props {
   id: string;
   result: boolean;
-  onClose(): void;
+  /** muda quando a sessão muda de estado: o detalhe aberto se atualiza */
+  version?: number;
+  /** `seen` = o conteúdo chegou a ser mostrado */
+  onClose(seen: boolean): void;
+  onViewDetails?(): void;
   onOpenReference(r: ExRef): void;
   onOpenLab(exerciseId: string): void;
 }
 
-export function SessionDetail({ id, result, onClose, onOpenReference, onOpenLab }: Props) {
+export function SessionDetail({ id, result, version, onClose, onViewDetails, onOpenReference, onOpenLab }: Props) {
   const [data, setData] = useState<SessionDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { study.detail(id).then(setData).catch((e: Error) => setError(e.message)); }, [id]);
+  const [attempt, setAttempt] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
+  const downOutside = useRef(false);
+  const close = () => onClose(!!data);
+
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
+    let alive = true;
+    setError(null);
+    study.detail(id).then((x) => { if (alive) setData(x); }).catch((e: Error) => { if (alive) setError(e.message); });
+    return () => { alive = false; };
+  }, [id, version, attempt]);
+
+  useEffect(() => {
+    const el = dialog.current!;
+    const opener = document.activeElement as HTMLElement | null;
+    el.showModal();
+    // o resultado aparece sozinho: foco no diálogo, para um Enter em andamento não o dispensar
+    (result ? el : closer.current!).focus();
+    return () => {
+      el.close();
+      const back = opener?.isConnected && opener !== document.body ? opener : document.querySelector<HTMLElement>('[data-nav][aria-current="page"]');
+      back?.focus();
+    };
+  }, [result]);
+
+  const esc = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) close();
+  };
 
   const done = data?.activities.filter((a) => a.kind === 'exercise_done' || a.kind === 'lab_graded') ?? [];
   const counted = data?.pages.filter((p) => p.counted) ?? [];
@@ -33,14 +63,24 @@ export function SessionDetail({ id, result, onClose, onOpenReference, onOpenLab 
   for (const p of counted) byDoc.set(p.document_id, [...(byDoc.get(p.document_id) ?? []), p]);
 
   return (
-    <div className="st-modal-back" onClick={onClose}>
-      <div className="st-modal" role="dialog" aria-modal="true" aria-label={result ? 'Resultado da sessão' : 'Detalhes da sessão'}
-        data-modal={result ? 'result' : 'detail'} onClick={(e) => e.stopPropagation()}>
+    <dialog ref={dialog} className="st-modal" tabIndex={-1} aria-label={result ? 'Resultado da sessão' : 'Detalhes da sessão'}
+      data-modal={result ? 'result' : 'detail'} data-id={id} onKeyDown={esc}
+      onCancel={(e) => { e.preventDefault(); close(); }}
+      onClose={() => { if (dialog.current && !dialog.current.open) close(); }}
+      onMouseDown={(e) => { downOutside.current = e.target === e.currentTarget; }}
+      // clicar fora fecha o detalhe; o resultado só sai por um botão ou Esc
+      onClick={(e) => { if (!result && downOutside.current && e.target === e.currentTarget) close(); }}>
+      <div className="st-modal-box">
         <header>
           <h2>{result ? 'Resultado da sessão' : 'Detalhes da sessão'}</h2>
-          <button className="st-x" data-action="close-modal" aria-label="Fechar" autoFocus onClick={onClose}>×</button>
+          <button ref={closer} className="st-x" data-action="close-modal" aria-label="Fechar" onClick={close}>×</button>
         </header>
-        {error && <div className="msg error" role="alert">{error}</div>}
+        {error && (
+          <div className="st-warn" role="alert">
+            <span>{data ? 'Não foi possível atualizar' : 'Não foi possível carregar'}: {error}</span>
+            <button data-action="retry-detail" onClick={() => setAttempt((n) => n + 1)}>Tentar de novo</button>
+          </div>
+        )}
         {!data && !error && <div className="loading">Carregando…</div>}
         {data && (
           <div className="st-modal-body">
@@ -82,8 +122,8 @@ export function SessionDetail({ id, result, onClose, onOpenReference, onOpenLab 
                   </tbody>
                 </table>
                 <small>
-                  {data.page_goal_basis && `Meta de páginas ${data.page_goal_basis}. `}
-                  {data.exercise_goal_basis && `Meta de exercícios ${data.exercise_goal_basis}.`}
+                  {data.score_detail.dimensions.pages.applicable && data.page_goal_basis && `Meta de páginas ${data.page_goal_basis}. `}
+                  {data.score_detail.dimensions.exercises.applicable && data.exercise_goal_basis && `Meta de exercícios ${data.exercise_goal_basis}.`}
                 </small>
               </section>
             )}
@@ -100,7 +140,7 @@ export function SessionDetail({ id, result, onClose, onOpenReference, onOpenLab 
                       <div className="st-chips">
                         {pages.sort((a, b) => a.page - b.page).map((p) => (
                           <button key={p.page} disabled={!p.slot} title={p.slot ? `${duration(p.seconds)} · abrir no Leitor` : `${duration(p.seconds)} · documento não está mais carregado`}
-                            onClick={() => { onClose(); onOpenReference({ slot: p.slot!, page: p.page, document_id: p.document_id, file_name: p.document_name }); }}>
+                            onClick={() => { close(); onOpenReference({ slot: p.slot!, page: p.page, document_id: p.document_id, file_name: p.document_name }); }}>
                             p. {p.page}
                           </button>
                         ))}
@@ -116,34 +156,40 @@ export function SessionDetail({ id, result, onClose, onOpenReference, onOpenLab 
                       <li key={a.kind + a.ref}>
                         <span>{a.title}{a.detail.outcome ? ` · ${a.detail.outcome}` : ''}</span>
                         <b>{grade(a.score)}</b>
-                        {a.available && <button onClick={() => { onClose(); onOpenLab(a.detail.exercise_id!); }}>Abrir no Laboratório</button>}
+                        {a.available && <button onClick={() => { close(); onOpenLab(a.detail.exercise_id!); }}>Abrir no Laboratório</button>}
                       </li>
                     ))}
                   </ul>
                 </section>
-                <section>
-                  <h3>Pausas</h3>
+                <details>
+                  <summary>Pausas ({data.pauses.length})</summary>
                   {data.pauses.length === 0 && <p className="st-empty">Sem pausas.</p>}
                   <ul className="st-list">
                     {data.pauses.map((p) => (
                       <li key={p.from}><span>{hour(p.from)} – {p.to ? hour(p.to) : 'fim'}</span>{p.to && <b>{clock(p.to - p.from)}</b>}</li>
                     ))}
                   </ul>
-                </section>
-                <section>
-                  <h3>Linha do tempo</h3>
+                </details>
+                <details>
+                  <summary>Linha do tempo</summary>
                   <ol className="st-timeline">
                     {data.timeline.map((e, i) => (
                       <li key={i}><time>{hour(e.at)}</time><span>{TIMELINE[e.kind] ? `${TIMELINE[e.kind]}: ${e.text}` : e.text}</span>{e.score !== null && <b>{grade(e.score)}</b>}</li>
                     ))}
                   </ol>
-                </section>
+                </details>
               </>
             )}
           </div>
         )}
+        {result && (
+          <footer>
+            <button data-action="view-details" onClick={onViewDetails}>Ver detalhes</button>
+            <button className="primary" data-action="close-result" onClick={close}>Fechar</button>
+          </footer>
+        )}
       </div>
-    </div>
+    </dialog>
   );
 }
 

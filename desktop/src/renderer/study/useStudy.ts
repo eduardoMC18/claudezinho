@@ -35,6 +35,8 @@ export interface StudyApi {
   elapsed: number;
   minPageSeconds: number;
   error: string | null;
+  /** um comando (pausar, retomar, finalizar) está em andamento */
+  busy: boolean;
   /** muda quando uma sessão começa, muda de estado ou termina: o painel recarrega */
   version: number;
   start(body: StartBody): Promise<void>;
@@ -49,7 +51,11 @@ export function useStudy(): StudyApi {
   const [state, setState] = useState<StudyState>({ active: null, finished: null, min_page_seconds: 10 });
   const [receivedAt, setReceivedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
-  const [error, setError] = useState<string | null>(null);
+  // separados: um sinal de vida que dá certo não pode apagar o erro de um comando
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [commandError, setCommandError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const commanding = useRef(false);
   const [version, setVersion] = useState(0);
   const stateRef = useRef(state);
   const pending = useRef(new Map<string, Seen>());
@@ -77,9 +83,9 @@ export function useStudy(): StudyApi {
         const next = await study.heartbeat(batch.current?.id ?? null, batch.current?.pages ?? []);
         batch.current = null;
         apply(next);
-        setError(null);
+        setSyncError(null);
       } catch (e) {
-        setError(`Não foi possível salvar a sessão: ${(e as Error).message}. Tentando de novo…`);
+        setSyncError(`Não foi possível salvar a sessão: ${(e as Error).message}. Tentando de novo…`);
       }
     })().finally(() => { sending.current = null; });
     sending.current = run;
@@ -87,12 +93,13 @@ export function useStudy(): StudyApi {
   }, [apply]);
 
   const refresh = useCallback(async () => {
-    try { apply(await study.state()); setError(null); } catch (e) { setError((e as Error).message); }
+    try { apply(await study.state()); setSyncError(null); } catch (e) { setSyncError((e as Error).message); }
   }, [apply]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   const activeId = state.active?.id;
   const running = state.active?.status === 'running';
+  useEffect(() => { setCommandError(null); }, [activeId]);
 
   useEffect(() => {
     if (!activeId) { pending.current.clear(); batch.current = null; return; }
@@ -128,16 +135,23 @@ export function useStudy(): StudyApi {
   // acabou o tempo na tela: pede já a confirmação ao servidor
   useEffect(() => { if (running && remaining <= 0) void beat(); }, [running, remaining <= 0, beat]);
 
-  const command = useCallback(async (fn: (id: string) => Promise<unknown>) => {
+  const command = useCallback(async (verb: string, fn: (id: string) => Promise<unknown>) => {
     const id = stateRef.current.active?.id;
-    if (!id) return;
+    if (!id || commanding.current) return;
+    commanding.current = true;
+    setBusy(true);
+    setCommandError(null);
     try {
       await sending.current;
       await beat(); // entrega o que foi visto antes de mudar de estado
       await fn(id);
       await refresh();
     } catch (e) {
-      setError((e as Error).message);
+      setCommandError(`Não foi possível ${verb} a sessão: ${(e as Error).message}`);
+      await refresh(); // a sessão pode já ter mudado no servidor
+    } finally {
+      commanding.current = false;
+      setBusy(false);
     }
   }, [beat, refresh]);
 
@@ -147,15 +161,16 @@ export function useStudy(): StudyApi {
     remaining,
     elapsed: active ? active.planned_seconds - remaining : 0,
     minPageSeconds: state.min_page_seconds,
-    error,
+    error: [commandError, syncError].filter(Boolean).join(' · ') || null,
+    busy,
     version,
     start: async (body) => { await study.start(body); pending.current.clear(); await refresh(); },
-    pause: () => command(study.pause),
-    resume: () => command(study.resume),
-    finish: () => command(study.finish),
+    pause: () => command('pausar', study.pause),
+    resume: () => command('retomar', study.resume),
+    finish: () => command('finalizar', study.finish),
     dismissResult: () => {
       const id = stateRef.current.finished?.id;
-      if (id) void study.seen(id).then(refresh).catch((e: Error) => setError(e.message));
+      if (id) void study.seen(id).then(refresh).catch((e: Error) => setCommandError(e.message));
     },
     refresh,
   };

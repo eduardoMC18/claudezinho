@@ -44,6 +44,7 @@ uniform sampler2D uBg; uniform vec2 uRes; uniform int uCount;
 uniform vec4 uRect[MAXS];
 uniform vec4 uP[MAXS];       // raio, bisel, espessura, tipo
 uniform float uPress[MAXS];
+uniform vec4 uClip[MAXS];     // retângulo visível do ancestral com rolagem (px do dispositivo)
 uniform vec2 uLight;
 uniform float uThickness;   // espessura como múltiplo do normal (0,25–2)
 uniform float uTint;        // 0 = clear, 1 = tinted (mais véu branco)
@@ -58,6 +59,8 @@ void main(){
   vec3 col = bgAt(p, 0.0);
   for (int i = 0; i < MAXS; i++) {
     if (i >= uCount) break;
+    vec4 cl = uClip[i];
+    if (p.x < cl.x || p.y < cl.y || p.x > cl.x + cl.z || p.y > cl.y + cl.w) continue;   // fora da área visível da rolagem
     vec2 c = uRect[i].xy + uRect[i].zw*0.5, b = uRect[i].zw*0.5;
     float r = min(uP[i].x, min(b.x, b.y));
     float d = sdRR(p - c, b, r);

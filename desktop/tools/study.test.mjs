@@ -1,7 +1,8 @@
 // node --test tools/study.test.mjs  (Node 22.18+ lê o .ts direto)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { accumulate, clock, IDLE_LIMIT_MS, isAttending, isOnScreen, remainingSeconds } from '../src/renderer/study/visibility.ts';
+import { accumulate, clock, count, IDLE_LIMIT_MS, isAttending, isOnScreen, remainingSeconds } from '../src/renderer/study/visibility.ts';
+import { bucketize, periodLabel } from '../src/renderer/study/buckets.ts';
 
 test('página em segundo plano, sem foco ou com o usuário ausente não conta', () => {
   const here = { visible: true, focused: true, idleMs: 0 };
@@ -32,4 +33,27 @@ test('o relógio da tela projeta a partir do servidor e congela na pausa', () =>
   assert.equal(remainingSeconds(600, 100, false, 1000, 999000), 500);
   assert.equal(remainingSeconds(60, 59, true, 0, 10000), 0);
   assert.equal(clock(3725), '1:02:05');
+});
+
+test('singular e plural', () => {
+  assert.equal(count(1, 'página', 'páginas'), '1 página');
+  assert.equal(count(0, 'página', 'páginas'), '0 páginas');
+});
+
+test('períodos longos viram semanas, meses ou anos sem perder tempo nem notas', () => {
+  const series = (n) => Array.from({ length: n }, (_, i) => ({
+    date: new Date(Date.UTC(2024, 0, 1 + i, 12)).toISOString().slice(0, 10),
+    seconds: 60, average: 8, grades: [{ session_id: String(i), name: '', score: 8, at: 0 }],
+  }));
+  assert.equal(bucketize(series(90)).unit, 'day');
+  for (const [n, unit] of [[200, 'week'], [800, 'month'], [2500, 'year']]) {
+    const r = bucketize(series(n));
+    assert.equal(r.unit, unit);
+    assert.ok(r.buckets.length <= 60);
+    assert.equal(r.buckets.reduce((s, b) => s + b.seconds, 0), 60 * n);
+    assert.equal(r.buckets.reduce((s, b) => s + b.grades.length, 0), n);
+    assert.equal(r.buckets[0].average, 8);
+  }
+  assert.equal(periodLabel('2025-11-03', 'week'), 'semana de 03/11/2025');
+  assert.equal(periodLabel('2025-11-03', 'month'), 'nov/2025');
 });

@@ -1,23 +1,31 @@
 /** Ilha global da sessão: compacta no topo, expande ao clicar. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { FinishConfirm, useFinishConfirm } from './FinishConfirm';
 import type { StudyApi } from './useStudy';
 import { clock } from './visibility';
 
-export function DynamicIsland({ study, finishing }: { study: StudyApi; finishing: boolean }) {
+export function DynamicIsland({ study, finishing, screen }: { study: StudyApi; finishing: boolean; screen: string }) {
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const finish = useFinishConfirm(study);
   const s = study.active;
   useEffect(() => { if (!s) setOpen(false); }, [s?.id]);
+  useEffect(() => { setOpen(false); }, [screen]);
+  useEffect(() => { if (!open) finish.reset(); }, [open]);
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
+    window.addEventListener('pointerdown', outside, true);
+    return () => { window.removeEventListener('keydown', esc); window.removeEventListener('pointerdown', outside, true); };
   }, [open]);
 
   if (finishing) {
+    const early = study.finished?.status === 'stopped';
     return (
-      <div className="island done" data-island="completed" role="status">
-        <span className="island-check" aria-hidden>✓</span> Sessão concluída
+      <div className="island done" data-island={early ? 'stopped' : 'completed'} role="status">
+        <span className="island-check" aria-hidden>✓</span> {early ? 'Sessão encerrada' : 'Sessão concluída'}
       </div>
     );
   }
@@ -27,7 +35,7 @@ export function DynamicIsland({ study, finishing }: { study: StudyApi; finishing
   const title = s.name || s.subject || 'Sessão de estudo';
 
   return (
-    <div className={'island' + (open ? ' open' : '') + (paused ? ' paused' : '')} data-island={s.status} data-open={open ? '1' : '0'}>
+    <div ref={root} className={'island' + (open ? ' open' : '') + (paused ? ' paused' : '')} data-island={s.status} data-open={open ? '1' : '0'}>
       <button className="island-pill" aria-expanded={open} aria-label={`${paused ? 'Sessão pausada' : 'Sessão em andamento'}: faltam ${clock(study.remaining)}`}
         onClick={() => setOpen(!open)}>
         <span className="island-dot" aria-hidden />
@@ -49,10 +57,14 @@ export function DynamicIsland({ study, finishing }: { study: StudyApi; finishing
             <div><dt>Páginas</dt><dd data-field="pages">{s.pages_viewed}</dd></div>
             <div><dt>Exercícios</dt><dd data-field="exercises">{s.exercises_done}</dd></div>
           </dl>
-          <div className="island-actions">
-            <button data-action="island-toggle" onClick={() => void (paused ? study.resume() : study.pause())}>{paused ? 'Retomar' : 'Pausar'}</button>
-            <button data-action="island-finish" className="end" onClick={() => void study.finish()}>Finalizar sessão</button>
-          </div>
+          {finish.asking ? <FinishConfirm state={finish} remaining={study.remaining} busy={study.busy} /> : (
+            <div className="island-actions">
+              <button className="main-action" data-action="island-toggle" disabled={study.busy} onClick={() => void (paused ? study.resume() : study.pause())}>
+                {paused ? 'Retomar' : 'Pausar'}
+              </button>
+              <button ref={finish.finishRef} data-action="island-finish" disabled={study.busy} onClick={finish.request}>Finalizar sessão</button>
+            </div>
+          )}
           {study.error && <div className="island-error" role="alert">{study.error}</div>}
         </div>
       )}

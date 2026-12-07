@@ -38,7 +38,7 @@ def compute_score(*, planned_seconds: int, effective_seconds: float, plan_readin
     if plan_reading:
         goal = page_goal or 1
         dims["pages"] = {"label": "Páginas", "applicable": True, "score": min(10.0, 10 * pages / goal),
-                         "explanation": f"{pages} páginas únicas de uma meta de {goal}"}
+                         "explanation": f"{pages} {'página única' if pages == 1 else 'páginas únicas'} de uma meta de {goal}"}
     else:
         dims["pages"] = {"label": "Páginas", "applicable": False, "score": None,
                          "explanation": "leitura não fazia parte desta sessão"}
@@ -53,7 +53,7 @@ def compute_score(*, planned_seconds: int, effective_seconds: float, plan_readin
             quantity = min(1.0, count / goal) * 10
             performance = sum(graded) / len(graded) if graded else 0.0
             score = PERFORMANCE_SHARE * performance + (1 - PERFORMANCE_SHARE) * quantity
-            why = f"{count} concluídos (meta {goal}), desempenho médio {performance:.1f}".replace(".", ",")
+            why = f"{count} {'concluído' if count == 1 else 'concluídos'} (meta {goal}), desempenho médio {performance:.1f}".replace(".", ",")
         dims["exercises"] = {"label": "Exercícios", "applicable": True, "score": score, "explanation": why}
     else:
         dims["exercises"] = {"label": "Exercícios", "applicable": False, "score": None,
